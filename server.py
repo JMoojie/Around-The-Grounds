@@ -236,14 +236,40 @@ def setup():
     return _no_store(make_response(page))
 
 
+# Guessing the PIN: after MAX_WRONG wrong PINs in a row, nobody can log in for
+# LOCK_MINUTES (a 4-digit PIN would otherwise fall to a script in under an hour).
+MAX_WRONG, LOCK_MINUTES = 10, 15
+_wrong = {"count": 0, "locked_until": 0.0}
+_wrong_lock = threading.Lock()
+
+
+def _login_locked_for():
+    """Minutes left on the lock (0 when unlocked)."""
+    with _wrong_lock:
+        left = _wrong["locked_until"] - time.monotonic()
+    return max(0, int(left // 60) + 1) if left > 0 else 0
+
+
 @app.post("/setup/login")
 def setup_login():
+    minutes = _login_locked_for()
+    if minutes:
+        session["flash"] = ("err", f"Too many wrong PINs. Try again in {minutes} minute{'s' if minutes != 1 else ''}.")
+        return redirect("/setup")
     pin_hash = config.get("pin_hash")
     if pin_hash and check_password_hash(pin_hash, request.form.get("pin", "")):
+        with _wrong_lock:
+            _wrong["count"] = 0
         session.update(setup=True, pin_version=pin_hash[-12:])
         return redirect("/setup")
+    with _wrong_lock:
+        _wrong["count"] += 1
+        if _wrong["count"] >= MAX_WRONG:
+            _wrong.update(count=0, locked_until=time.monotonic() + LOCK_MINUTES * 60)
     time.sleep(1.5)  # slows down anyone guessing
-    session["flash"] = ("err", "That PIN isn't right.")
+    minutes = _login_locked_for()
+    session["flash"] = ("err", f"Too many wrong PINs. Try again in {minutes} minutes." if minutes
+                        else "That PIN isn't right.")
     return redirect("/setup")
 
 

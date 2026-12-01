@@ -330,6 +330,24 @@ class SetupTests(unittest.TestCase):
         self.client.post("/setup/look", data={"title": "Hacked"})
         self.assertNotEqual(config.get("title"), "Hacked")
 
+    def test_too_many_wrong_pins_lock_the_setup_page(self):
+        self.addCleanup(server._wrong.update, count=0, locked_until=0.0)
+        self.client.post("/setup/pin", data={"pin": "2468", "again": "2468"})
+        guesser = server.app.test_client()
+        with mock.patch.object(server.time, "sleep"):
+            for guess in range(server.MAX_WRONG):
+                guesser.post("/setup/login", data={"pin": f"{guess:04d}"})
+            self.assertIn("Too many wrong PINs", guesser.get("/setup").get_data(as_text=True))
+            # Even the right PIN waits until the lock ends.
+            guesser.post("/setup/login", data={"pin": "2468"})
+            self.assertIn("Too many wrong PINs", guesser.get("/setup").get_data(as_text=True))
+            self.assertNotIn("Link to your club", guesser.get("/setup").get_data(as_text=True))
+            # After the lock: in again, and the count starts over.
+            server._wrong["locked_until"] = 0.0
+            guesser.post("/setup/login", data={"pin": "2468"})
+            self.assertIn("Link to your club", guesser.get("/setup").get_data(as_text=True))
+            self.assertEqual(server._wrong["count"], 0)
+
     def test_club_look_and_sponsors(self):
         self.client.post("/setup/pin", data={"pin": "2468", "again": "2468"})
         found = {"club_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "club_name": "Riverside Cricket Club",
