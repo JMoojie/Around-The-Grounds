@@ -14,6 +14,11 @@ The JSON sent:
 
 A page with "spread": true (e.g. one of several player profiles) is spaced out
 evenly through the whole rotation instead of shown with the others in a block.
+
+A pool of pages takes turns in a few slots: pages with "pool": "profiles" and
+"pools": {"profiles": 5} at the top give the rotation 5 slots spread through
+it; each time a slot comes round it shows the pool's next page, so every page
+is shown once before any repeats.
 """
 
 import json
@@ -25,6 +30,8 @@ import config
 
 FILE = config.DATA_DIR / "extra_pages.json"
 MAX_PAGES = 30
+MAX_POOL_PAGES = 250  # all of a pool's pages, which take turns in its few slots
+MAX_SLOTS = 10
 MAX_PAGE_HTML = 200_000
 MAX_CSS = 20_000
 UNSAFE = re.compile(r"<\s*/?\s*(script|iframe|object|embed|link|meta|base|form)\b|javascript:|<[^>]*\son[a-z]+\s*=",
@@ -39,8 +46,11 @@ def clean(pack):
     """The pack, checked and trimmed to what the scoreboard uses. Raises ValueError."""
     if not isinstance(pack, dict) or not isinstance(pack.get("pages"), list):
         raise ValueError("Expected {\"pages\": [...]}.")
-    if len(pack["pages"]) > MAX_PAGES:
+    pooled = sum(1 for page in pack["pages"] if isinstance(page, dict) and page.get("pool"))
+    if len(pack["pages"]) - pooled > MAX_PAGES:
         raise ValueError(f"At most {MAX_PAGES} pages.")
+    if pooled > MAX_POOL_PAGES:
+        raise ValueError(f"At most {MAX_POOL_PAGES} pages in pools.")
     pages = []
     for n, page in enumerate(pack["pages"], start=1):
         if not isinstance(page, dict):
@@ -57,15 +67,27 @@ def clean(pack):
         except (TypeError, ValueError):
             columns = 1
         screen = str(page.get("screen") or "")
+        pool = str(page.get("pool") or "")
+        if pool and not SCREEN.match(pool):
+            raise ValueError(f"Page {n} has an odd pool name.")
         pages.append({"title": title, "html": html, "columns": columns,
                       "screen": screen if SCREEN.match(screen) else "",
                       # spread: shown spaced out through the whole rotation, not in a block
-                      "spread": page.get("spread") is True})
+                      "spread": page.get("spread") is True,
+                      # pool: takes turns with the pool's other pages in its slots
+                      "pool": pool})
+    pools = {}
+    wanted = pack.get("pools") if isinstance(pack.get("pools"), dict) else {}
+    for name in sorted({page["pool"] for page in pages if page["pool"]}):
+        try:
+            pools[name] = min(max(int(wanted.get(name) or 1), 1), MAX_SLOTS)
+        except (TypeError, ValueError):
+            pools[name] = 1
     css = str(pack.get("css") or "")
     if len(css) > MAX_CSS or "<" in css or "@import" in css.lower() or "url(" in css.lower():
         raise ValueError("The css isn't allowed (too long, or it loads other files).")
     return {"source": str(pack.get("source") or "")[:80], "published": str(pack.get("published") or "")[:40],
-            "css": css, "pages": pages}
+            "css": css, "pages": pages, "pools": pools}
 
 
 def save(pack):

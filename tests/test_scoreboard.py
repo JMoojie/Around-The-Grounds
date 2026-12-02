@@ -480,7 +480,7 @@ class ExtraPagesTests(unittest.TestCase):
         self.assertEqual(self.send(bad, "k" * 32).status_code, 400)
         self.assertEqual(self.send({"pages": [{"title": "x", "html": "<script>1</script>"}]}, "k" * 32).status_code, 400)
         response = self.send(PACK, "k" * 32)
-        self.assertEqual(response.get_json(), {"ok": True, "pages": 1})
+        self.assertEqual(response.get_json(), {"ok": True, "pages": 1, "pools": True})
 
         result = run_board([LAST_WEEK, NEXT_WEEK], today=date(2026, 11, 18))
         result["leaders"] = {"season": "Summer", "runs": [("Dana Hitter", 160, "66")], "wickets": [], "catches": []}
@@ -511,6 +511,26 @@ class ExtraPagesTests(unittest.TestCase):
         titles = re.findall(r'data-title="([^"]+)"', screen.render_board(result))
         self.assertEqual(titles, ["Latest results · Saturday 14 November", "Season leaders · Summer", "Profile 1",
                                   "Career leaders", "Records", "Profile 2", "Coming up · Saturday 28 November"])
+
+    def test_a_pool_takes_turns_in_its_slots(self):
+        config.save(extra_key="k" * 32)
+        pack = {"pools": {"profiles": 2},
+                "pages": [{"title": "Career leaders", "html": "<p>a</p>"}]
+                + [{"title": f"Player profile · P{n}", "html": f"<p>p{n}</p>", "pool": "profiles"} for n in range(40)]}
+        response = self.send(pack, "k" * 32)
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.get_json()["pools"], True)    # the archive knows this box takes pools
+        result = run_board([LAST_WEEK, NEXT_WEEK], today=date(2026, 11, 18))
+        html = screen.render_board(result)
+        # Two slots in the rotation; all 40 pages kept aside for them to take in turn.
+        self.assertEqual(html.count('class="pool-slot"'), 2)
+        self.assertEqual(html.count('<template data-pool="profiles"'), 40)
+        self.assertEqual(len(re.findall(r'<div class="live-page[^"]*" data-title=', html)), 5)
+        self.assertNotIn("<p>p7</p></div></div>", html.split("<template")[0])
+        # Pools have their own (bigger) limit; the 30-page limit is for the rest.
+        self.assertEqual(self.send(dict(pack, pages=pack["pages"] * 7), "k" * 32).status_code, 400)
+        bad = dict(pack, pages=[{"title": "x", "html": "<p>x</p>", "pool": "Bad Name!"}])
+        self.assertEqual(self.send(bad, "k" * 32).status_code, 400)
 
     def test_setup_makes_a_key(self):
         self.client.post("/setup/pin", data={"pin": "2468", "again": "2468"})

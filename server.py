@@ -149,7 +149,8 @@ def api_pages():
         pack = extra_pages.save(request.get_json(silent=True))
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
-    return jsonify({"ok": True, "pages": len(pack["pages"])})
+    # "pools": tells the sender this scoreboard takes pools of pages (older ones don't).
+    return jsonify({"ok": True, "pages": len(pack["pages"]), "pools": True})
 
 
 @app.delete("/api/pages")

@@ -304,14 +304,31 @@ def _sent(spread):
     pack = extra_pages.load() if config.get("show_extra") else None
     if not pack or not pack["pages"]:
         return []
-    pages = []
-    for n, page in enumerate(pack["pages"]):
-        if bool(page.get("spread")) != spread:
-            continue
-        style = f"<style>{pack['css']}</style>" if n == 0 and pack.get("css") else ""
-        screen = f' data-screen="{page["screen"]}"' if page.get("screen") else ""
-        pages.append((page["title"], f'{style}<div class="extra-grid cols-{page["columns"]}"{screen}>{page["html"]}</div>'))
+    pages = [(page["title"], _sent_html(page)) for page in pack["pages"]
+             if not page.get("pool") and bool(page.get("spread")) == spread]
+    if spread:
+        # A pool's slots, spread like the rest; the TV fills each from the pool in turn.
+        for name, slots in (pack.get("pools") or {}).items():
+            pooled = [page for page in pack["pages"] if page.get("pool") == name]
+            pages += [(pooled[0]["title"], f'<div class="pool-slot" data-pool="{name}" data-slot="{name}-{n}"></div>')
+                      for n in range(min(slots, len(pooled)))]
     return pages
+
+
+def _sent_html(page):
+    screen = f' data-screen="{page["screen"]}"' if page.get("screen") else ""
+    return f'<div class="extra-grid cols-{page["columns"]}"{screen}>{page["html"]}</div>'
+
+
+def _sent_extras():
+    """The sent pages' styles, and each pool's pages (kept aside for the slots to take in turn)."""
+    pack = extra_pages.load() if config.get("show_extra") else None
+    if not pack or not pack["pages"]:
+        return ""
+    style = f"<style>{pack['css']}</style>" if pack.get("css") else ""
+    pooled = "".join(f'<template data-pool="{page["pool"]}" data-title="{escape(page["title"], quote=True)}">'
+                     f'{_sent_html(page)}</template>' for page in pack["pages"] if page.get("pool"))
+    return style + pooled
 
 
 def _sent_pages():
@@ -438,7 +455,7 @@ def render_board(board):
         pages = _spread(pages + _extra_pages(board), _sent(spread=True) + _notice_pages())
         if not pages:
             pages = [(config.get("title"), _message("No games scheduled."))]
-    return "".join(_page(title, inner, n == 0) for n, (title, inner) in enumerate(pages))
+    return _sent_extras() + "".join(_page(title, inner, n == 0) for n, (title, inner) in enumerate(pages))
 
 
 STYLE = """
@@ -744,9 +761,35 @@ SCRIPT = """
       if (tooWide(el)) Object.assign(el.style, { whiteSpace: "normal", textOverflow: "clip", lineHeight: "1.15" });
     });
   };
+  // Pools (e.g. player profiles): each time a slot comes round it shows the
+  // pool's next page, so every page has a turn before any repeats. A slot keeps
+  // its page while it's on screen, even when the board refreshes.
+  let pools = {};
+  try { pools = JSON.parse(sessionStorage.getItem("atg-pools") || "{}"); } catch (error) {}
+  const fillSlot = (pageBox, arrived) => {
+    const slot = pageBox && pageBox.querySelector(".pool-slot");
+    if (!slot) return;
+    const items = Array.from(body.querySelectorAll("template[data-pool]"))
+      .filter((item) => item.dataset.pool === slot.dataset.pool);
+    if (!items.length) return;
+    // A new pool (e.g. the next day's): start from its first page.
+    const signature = `${items.length}|${items[0].dataset.title}`;
+    let state = pools[slot.dataset.pool];
+    if (!state || state.signature !== signature) state = pools[slot.dataset.pool] = { signature, next: 0, slots: {} };
+    if (arrived || state.slots[slot.dataset.slot] === undefined) {
+      state.slots[slot.dataset.slot] = state.next % items.length;
+      state.next = (state.next + 1) % items.length;
+      try { sessionStorage.setItem("atg-pools", JSON.stringify(pools)); } catch (error) {}
+    }
+    const item = items[state.slots[slot.dataset.slot] % items.length];
+    slot.innerHTML = item.innerHTML;
+    pageBox.dataset.title = item.dataset.title;
+  };
   const show = (n) => {
     const pages = Array.from(body.querySelectorAll(".live-page"));
+    const before = page;
     page = pages.length ? ((n % pages.length) + pages.length) % pages.length : 0;
+    fillSlot(pages[page], page !== before);
     pages.forEach((p, i) => p.classList.toggle("on", i === page));
     title.textContent = pages[page] ? pages[page].dataset.title : "";
     dots.innerHTML = pages.length > 1 ? pages.map((_, i) => `<span class="${i === page ? "on" : ""}"></span>`).join("") : "";
