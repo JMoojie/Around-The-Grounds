@@ -38,7 +38,7 @@ find "$APP_DIR/data" -type d -exec chmod g+s {} +
 # Only switch over if the service user can really reach and run the program;
 # otherwise the scoreboard keeps running as before (it must never go dark).
 DROP_IN=/etc/systemd/system/around-the-grounds.service.d/service-user.conf
-if ! runuser -u "$SERVICE_USER" -g "$OWNER" -- sh -c \
+if ! runuser -u "$SERVICE_USER" -- sh -c \
         "cd '$APP_DIR' && test -r server.py && test -w data && test -r data/settings.json -o ! -e data/settings.json"; then
     echo "The $SERVICE_USER user can't reach $APP_DIR; the scoreboard stays as $OWNER for now." >&2
     if [ -f "$DROP_IN" ]; then
@@ -62,10 +62,12 @@ else
 fi
 
 mkdir -p "$(dirname "$DROP_IN")"
+# Its own group, not the owner's: in the owner's group, the home folder's group
+# permissions (often none) would apply instead of the pass-through above. Files
+# it makes in data still get the owner's group (the folder's setgid bit).
 cat > "$DROP_IN" <<EOF
 [Service]
 User=$SERVICE_USER
-Group=$OWNER
 UMask=0007
 EOF
 systemctl daemon-reload
