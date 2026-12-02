@@ -36,12 +36,8 @@ fi
 mkdir -p "$APP_DIR/data"
 chown "$APP_USER": "$APP_DIR/data"
 
-# Marks this as a scoreboard box (the setup page then offers Wi-Fi and restarts),
-# and lets the scoreboard run its root helper, and nothing else, with sudo.
+# Marks this as a scoreboard box (the setup page then offers Wi-Fi and restarts).
 echo "APP_DIR=$APP_DIR" > /etc/around-the-grounds.conf
-echo "$APP_USER ALL=(root) NOPASSWD: $APP_DIR/deploy/pi/admin.sh" > /etc/sudoers.d/around-the-grounds
-chmod 440 /etc/sudoers.d/around-the-grounds
-visudo -cf /etc/sudoers.d/around-the-grounds >/dev/null
 
 if [ ! -f "$APP_DIR/settings.env" ]; then
     cp "$APP_DIR/settings.example.env" "$APP_DIR/settings.env"
@@ -67,6 +63,10 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+
+# The web server runs as its own user, which may run the root helper (and
+# nothing else) with sudo: see service-user.sh.
+"$APP_DIR/deploy/pi/service-user.sh"
 
 echo "== The full-screen browser on the TV"
 cat > /etc/pam.d/around-the-grounds-kiosk <<'EOF'

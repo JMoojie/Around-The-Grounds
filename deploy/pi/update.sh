@@ -24,6 +24,8 @@ if [ "$before" != "$after" ]; then
         fi
     done
     chmod +x "$APP_DIR/deploy/pi/"*.sh
+    # The web server runs as its own user (boxes set up before this change move over here).
+    "$APP_DIR/deploy/pi/service-user.sh" || echo "Couldn't set up the scoreboard's own user; carrying on."
     systemctl restart around-the-grounds.service around-the-grounds-kiosk.service
 else
     echo "Already up to date."
