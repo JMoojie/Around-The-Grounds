@@ -134,6 +134,11 @@ The Pi checks GitHub every day at 5 am and a few minutes after it starts, and
 restarts the scoreboard when there's a new version. To update straight away:
 `sudo ./deploy/pi/update.sh` (in the `around-the-grounds` folder).
 
+The web server runs as its own user, `atg`. It can write only the `data` folder
+and may use `sudo` for nothing but `deploy/pi/admin.sh` (Wi-Fi, update, restart),
+which it can't edit. `deploy/pi/service-user.sh` sets this up; setup and updates
+run it.
+
 If the GitHub repo is **private**, the Pi needs permission to read it. Either:
 make the repo public (it holds no personal data), or add a read-only deploy key:
 on the Pi run `ssh-keygen -t ed25519` (press Enter to everything), add the
