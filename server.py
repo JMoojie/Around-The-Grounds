@@ -400,9 +400,11 @@ def _whole(name, low, high, default):
 @app.post("/setup/pages")
 @_guarded
 def setup_pages():
+    mode = request.form.get("live_mode", "")
     config.save(page_seconds=_whole("page_seconds", 5, 300, 20),
                 refresh_seconds=_whole("refresh_seconds", 30, 600, 60),
-                **{key: request.form.get(key) == "1" for key in ("show_results", "show_leaders", "show_coming", "live_only", "show_popups")})
+                live_mode=mode if mode in config.LIVE_MODES else config.live_mode(),
+                **{key: request.form.get(key) == "1" for key in ("show_results", "show_leaders", "show_coming", "show_popups")})
     return _done("Pages saved.")
 
 

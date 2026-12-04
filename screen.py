@@ -424,9 +424,23 @@ def _extra_pages(board):
     return pages
 
 
+def _templates(pool, pages):
+    """Pages kept aside for a pool's slots to take in turn."""
+    return "".join(f'<template data-pool="{pool}" data-title="{escape(title, quote=True)}">{inner}</template>'
+                   for title, inner in pages)
+
+
+def _between_pages():
+    """The club pages shown one at a time between rounds of live scores: the pages sent
+    by the club's stats program (not the player profiles pool) and the notices."""
+    pack = extra_pages.load() if config.get("show_extra") else None
+    sent = [(page["title"], _sent_html(page)) for page in (pack or {}).get("pages", []) if not page.get("pool")]
+    return sent + _notice_pages()
+
+
 def render_board(board):
     """The pages for one ``scores.live_board()`` result (None: still checking)."""
-    pages = []
+    pages, extras = [], ""
     if board is not None and (board.get("hotspot") or board.get("mode") == "setup"):
         pages = [(config.get("title"), _setup_message(board))]
     elif board is None:
@@ -445,8 +459,16 @@ def render_board(board):
             cards = "".join(_focus_card(g, len(group) == 1, 6 if others else 10, note) for g in group)
             strip = f'<div class="strip">{"".join(_tile(g) for g in others)}</div>' if others else ""
             pages.append(("Live scores", f'<div class="focus focus-{len(group)}">{cards}</div>{strip}'))
-        if not config.get("live_only"):
+        mode = config.live_mode()
+        if mode == "all":
             pages = _spread(pages + _extra_pages(board), _sent(spread=True) + _notice_pages())
+        elif mode == "break":
+            # After each round of live scores, one club page: the club's stats pages and
+            # notices take turns in that slot.
+            between = _between_pages()
+            if between:
+                pages.append((between[0][0], '<div class="pool-slot" data-pool="between" data-slot="between-0"></div>'))
+                extras = _templates("between", between)
     elif board["mode"] == "today":
         pages = _spread(_grid_pages("Today\'s games", board["games"]) + _extra_pages(board), _sent(spread=True) + _notice_pages())
     else:
@@ -455,7 +477,7 @@ def render_board(board):
         pages = _spread(pages + _extra_pages(board), _sent(spread=True) + _notice_pages())
         if not pages:
             pages = [(config.get("title"), _message("No games scheduled."))]
-    return _sent_extras() + "".join(_page(title, inner, n == 0) for n, (title, inner) in enumerate(pages))
+    return _sent_extras() + extras + "".join(_page(title, inner, n == 0) for n, (title, inner) in enumerate(pages))
 
 
 STYLE = """

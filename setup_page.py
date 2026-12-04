@@ -194,6 +194,12 @@ def setup_page(settings, token, found=None, flash=None, sponsor_found=None, edit
         return (f'<label class="inline"><input type="checkbox" name="{key}" value="1"'
                 f'{" checked" if settings[key] else ""}> {label}</label>')
 
+    current_mode = config.live_mode()
+    live_modes = "".join(
+        f'<option value="{key}"{" selected" if key == current_mode else ""}>{label}</option>'
+        for key, label in (("break", "The live scores, then one club page (stats or a notice) after each round"),
+                           ("live", "Only the live scores"),
+                           ("all", "The live scores mixed with all the other pages")))
     parts.append(f"""<section><h2>Pages</h2>
     {_form("/setup/pages", f'''<label for="page-seconds">Seconds on each page</label>
     <input id="page-seconds" name="page_seconds" type="number" min="5" max="300" value="{settings['page_seconds']}">
@@ -203,8 +209,8 @@ def setup_page(settings, token, found=None, flash=None, sponsor_found=None, edit
     {tick("show_leaders", "Season leaders")}
     {tick("show_coming", "Coming up (every game in the week ahead)")}
     {tick("show_results", "Latest results (on days without games)")}
-    <label>While games are being played</label>
-    {tick("live_only", "Show only the live scores")}
+    <label for="live-mode">While games are being played</label>
+    <select id="live-mode" name="live_mode">{live_modes}</select>
     {tick("show_popups", "Milestone pop-ups: 50s, 100s, five wickets and hat-tricks")}
     <button type="submit">Save pages</button>''', token)}</section>""")
 

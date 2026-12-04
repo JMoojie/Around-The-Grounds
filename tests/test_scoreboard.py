@@ -166,6 +166,31 @@ class ScreenTests(unittest.TestCase):
             self.assertEqual(re.findall(r'data-title="([^"]+)"', screen.render_board(result)), ["Live scores"])
         finally:
             config.save(live_only=False)
+        # The live scores, then one club page (a stats page or a notice, taking turns) after each round.
+        self.addCleanup(lambda: config.save(live_mode="", notices=[], extra_key=""))
+        self.addCleanup(extra_pages.clear)
+        extra_pages.save({"pools": {"profiles": 1}, "pages": [
+            {"title": "Career leaders", "html": "<p>leaders</p>"},
+            {"title": "Club records", "html": "<p>records</p>"},
+            {"title": "Player profile", "html": "<p>someone</p>", "pool": "profiles"}]})
+        config.save(live_mode="break", notices=[{"id": "n1", "heading": "Presentation night", "text": "Friday 7pm"}])
+        html = screen.render_board(result)
+        self.assertEqual(re.findall(r'<div class="live-page[^"]*" data-title="([^"]+)"', html),
+                         ["Live scores", "Career leaders"])   # the slot starts with the first club page
+        self.assertEqual(html.count('class="pool-slot" data-pool="between"'), 1)
+        self.assertEqual(re.findall(r'<template data-pool="between" data-title="([^"]+)"', html),
+                         ["Career leaders", "Club records", "Club notice"])   # profiles keep to their own pool
+        self.assertNotIn("Season leaders", html)
+        config.save(live_mode="live")
+        self.assertEqual(re.findall(r'<div class="live-page[^"]*" data-title="([^"]+)"', screen.render_board(result)),
+                         ["Live scores"])
+        # Older boxes: "only live scores" ticked becomes the new club-page-between-rounds choice.
+        config.save(live_mode="", live_only=True)
+        self.assertEqual(config.live_mode(), "break")
+        config.save(live_only=False)
+        self.assertEqual(config.live_mode(), "all")
+        extra_pages.clear()
+        config.save(notices=[])
         # Before any game starts: today's games, then the rest.
         quiet = run_board([UPCOMING, NEXT_WEEK])
         quiet["leaders"] = result["leaders"]

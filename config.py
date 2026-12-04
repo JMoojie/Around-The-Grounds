@@ -49,7 +49,11 @@ DEFAULTS = {
     "show_results": True,
     "show_leaders": True,
     "show_coming": True,
-    "live_only": False,               # while games are being played, show only the live scores
+    "live_only": False,               # older boxes' setting; live_mode replaces it (see live_mode())
+    # While games are being played: "break" = the live scores, then one club page (stats or a
+    # notice, taking turns) after each round; "live" = only the live scores; "all" = everything
+    # mixed in. "" = from live_only (ticked: "break").
+    "live_mode": "",
     "show_popups": True,              # milestone pop-ups (50s, 100s, five wickets, hat-tricks)
     "show_extra": True,               # pages sent by another program (see extra_pages.py)
     "extra_key": "",                  # the key that program needs (made on the setup page)
@@ -119,6 +123,17 @@ def version():
         return str(int(SETTINGS_FILE.stat().st_mtime * 1000))
     except OSError:
         return "0"
+
+
+LIVE_MODES = ("break", "live", "all")
+
+
+def live_mode():
+    """What shows while games are being played (see "live_mode" above)."""
+    mode = get("live_mode")
+    if mode in LIVE_MODES:
+        return mode
+    return "break" if get("live_only") else "all"
 
 
 def is_set_up():
