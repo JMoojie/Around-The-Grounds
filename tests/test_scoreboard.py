@@ -179,7 +179,7 @@ class ScreenTests(unittest.TestCase):
                          ["Live scores", "Career leaders"])   # the slot starts with the first club page
         self.assertEqual(html.count('class="pool-slot" data-pool="between"'), 1)
         self.assertEqual(re.findall(r'<template data-pool="between" data-title="([^"]+)"', html),
-                         ["Career leaders", "Club records", "Club notice"])   # profiles keep to their own pool
+                         ["Career leaders", "Club notice", "Club records"])   # woven; profiles keep to their own pool
         self.assertNotIn("Season leaders", html)
         config.save(live_mode="live")
         self.assertEqual(re.findall(r'<div class="live-page[^"]*" data-title="([^"]+)"', screen.render_board(result)),
@@ -527,6 +527,10 @@ class ExtraPagesTests(unittest.TestCase):
         self.assertEqual(screen._spread(list("ABCDEF"), ["1", "2"]), list("ABC1DE2F"))
         self.assertEqual(screen._spread(list("AB"), ["1", "2", "3"]), ["A", "1", "B", "2", "3"])
         self.assertEqual(screen._spread([], ["1"]), ["1"])
+        # Profiles and notices are woven together, not one bunch then the other.
+        self.assertEqual(screen._mix(["P1", "P2", "P3"], ["n1", "n2", "n3"]), ["P1", "n1", "P2", "n2", "P3", "n3"])
+        self.assertEqual(screen._mix(["P1", "P2"], ["n1", "n2", "n3", "n4"]), ["n1", "P1", "n2", "n3", "P2", "n4"])
+        self.assertEqual(screen._mix([], ["n1"]), ["n1"])
         config.save(extra_key="k" * 32)
         pack = {"pages": [{"title": "Career leaders", "html": "<p>a</p>"}, {"title": "Records", "html": "<p>b</p>"}]
                 + [{"title": f"Profile {n}", "html": f"<p>{n}</p>", "spread": True} for n in (1, 2)]}

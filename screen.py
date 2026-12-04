@@ -424,6 +424,19 @@ def _extra_pages(board):
     return pages
 
 
+def _mix(*groups):
+    """The groups' pages woven together evenly (e.g. stats, notice, stats, notice),
+    each group keeping its own order."""
+    placed = [((n + 0.5) / len(group), g, page) for g, group in enumerate(groups) for n, page in enumerate(group)]
+    return [page for _, _, page in sorted(placed, key=lambda item: (item[0], item[1]))]
+
+
+def _spread_extras():
+    """What's spread through the rotation: the stats program's spread pages (e.g. player
+    profiles) and the club's notices, woven together so neither comes in a bunch."""
+    return _mix(_sent(spread=True), _notice_pages())
+
+
 def _templates(pool, pages):
     """Pages kept aside for a pool's slots to take in turn."""
     return "".join(f'<template data-pool="{pool}" data-title="{escape(title, quote=True)}">{inner}</template>'
@@ -432,10 +445,10 @@ def _templates(pool, pages):
 
 def _between_pages():
     """The club pages shown one at a time between rounds of live scores: the pages sent
-    by the club's stats program (not the player profiles pool) and the notices."""
+    by the club's stats program (not the player profiles pool) and the notices, woven together."""
     pack = extra_pages.load() if config.get("show_extra") else None
     sent = [(page["title"], _sent_html(page)) for page in (pack or {}).get("pages", []) if not page.get("pool")]
-    return sent + _notice_pages()
+    return _mix(sent, _notice_pages())
 
 
 def render_board(board):
@@ -461,7 +474,7 @@ def render_board(board):
             pages.append(("Live scores", f'<div class="focus focus-{len(group)}">{cards}</div>{strip}'))
         mode = config.live_mode()
         if mode == "all":
-            pages = _spread(pages + _extra_pages(board), _sent(spread=True) + _notice_pages())
+            pages = _spread(pages + _extra_pages(board), _spread_extras())
         elif mode == "break":
             # After each round of live scores, one club page: the club's stats pages and
             # notices take turns in that slot.
@@ -470,11 +483,11 @@ def render_board(board):
                 pages.append((between[0][0], '<div class="pool-slot" data-pool="between" data-slot="between-0"></div>'))
                 extras = _templates("between", between)
     elif board["mode"] == "today":
-        pages = _spread(_grid_pages("Today\'s games", board["games"]) + _extra_pages(board), _sent(spread=True) + _notice_pages())
+        pages = _spread(_grid_pages("Today\'s games", board["games"]) + _extra_pages(board), _spread_extras())
     else:
         if board.get("results") and config.get("show_results"):
             pages += _results_pages(board)
-        pages = _spread(pages + _extra_pages(board), _sent(spread=True) + _notice_pages())
+        pages = _spread(pages + _extra_pages(board), _spread_extras())
         if not pages:
             pages = [(config.get("title"), _message("No games scheduled."))]
     return _sent_extras() + extras + "".join(_page(title, inner, n == 0) for n, (title, inner) in enumerate(pages))
