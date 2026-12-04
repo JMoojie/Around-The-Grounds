@@ -1,0 +1,4 @@
+[Icon Theme]
+Name=default
+Comment=An invisible cursor for the scoreboard (cage asks for the "default" theme)
+Inherits=hidden

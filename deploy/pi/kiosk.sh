@@ -21,6 +21,8 @@ done
 # An invisible mouse cursor: cage draws one in the middle of the screen
 # whenever anything that looks like a mouse is plugged in (many wireless
 # keyboard receivers do), and nobody uses a mouse on the scoreboard.
+# cage asks for the "default" theme whatever XCURSOR_THEME says, and draws its own
+# arrow if there isn't one, so the folder has an invisible "default" theme too.
 export XCURSOR_PATH="$(cd "$(dirname "$0")" && pwd)/cursor-theme"
 export XCURSOR_THEME=hidden
 export XCURSOR_SIZE=24
