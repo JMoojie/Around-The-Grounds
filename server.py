@@ -408,7 +408,7 @@ def setup_pages():
     return _done("Pages saved.")
 
 
-MAX_NOTICES = 12
+MAX_NOTICES = 50  # each also shows in the rotation, so very many make it long
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
