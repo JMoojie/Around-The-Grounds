@@ -288,7 +288,7 @@ def summarise(record, scorecard, club_team_ids, team_names=None, grade_name="", 
         "state": state,
         "start": _clock(starts[day - 1] if day else starts[0]) if starts else "",
         "weekday": (starts[day - 1] if day else starts[0]).strftime("%a") if starts else "",
-        "start_sort": starts[0].isoformat() if starts else "",
+        "start_sort": (starts[day - 1] if day else starts[0]).isoformat() if starts else "",
         "day": day,  # 1 or 2 for a two-day game, else 0
         "stumps": stumps,  # a two-day game's day just played, while the next is still to come; else 0
         "venue": ground,
@@ -379,6 +379,20 @@ def _first_day(record):
     return starts[0].date() if starts else None
 
 
+FINISHED = ("COMPLETED", "FORFEIT", "ABANDONED", "CANCELLED")
+
+
+def _next_day(record, today):
+    """The game's next day of play after ``today``: its first day, or a later day of a
+    two-day game that isn't over yet (e.g. day 2 after stumps). None if there's none."""
+    starts = sorted(_starts(record))
+    if not starts:
+        return None
+    if str(record.get("status") or "").upper() in FINISHED:
+        return starts[0].date() if starts[0].date() > today else None
+    return next((moment.date() for moment in starts if moment.date() > today), None)
+
+
 def _club_fixtures():
     """Every one of the club's fixtures this season: [(record, team ids, names, grade name)]."""
     grade_ids, team_ids, names, grade_names = _club_grades()
@@ -415,13 +429,15 @@ def board(today=None):
     with _lock:  # several screens asking at once share one set of fetches
         fixtures, team_ids, names = _club_fixtures()
         todays = [(r, g) for r, g in fixtures if is_today(r, today)]
-        future = [d for d in (_first_day(r) for r, _ in fixtures) if d and d > today]
+        future = [d for d in (_next_day(r, today) for r, _ in fixtures) if d]
         coming_day = min(future) if future else None
         # The next match day's fixtures and past results come from the fixture
         # list's own scores: no scorecards needed.
         coming_until = coming_day + timedelta(days=COMING_DAYS - 1) if coming_day else None
-        coming = sorted((summarise(r, None, team_ids, names, g, today) for r, g in fixtures
-                         if coming_day and _first_day(r) and coming_day <= _first_day(r) <= coming_until),
+        # A two-day game shows on the day it's played next, as still to come ("Day 2").
+        coming = sorted((dict(summarise(r, None, team_ids, names, g, day), state="upcoming", stumps=0)
+                         for r, g in fixtures for day in (_next_day(r, today),)
+                         if coming_day and day and coming_day <= day <= coming_until),
                         key=lambda game: (game["start_sort"], game["team"]))
         if coming:
             coming_until = max(_local(game["start_sort"]).date() for game in coming)

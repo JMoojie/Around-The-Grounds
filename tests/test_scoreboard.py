@@ -198,6 +198,22 @@ class ScreenTests(unittest.TestCase):
                          ["Today&#x27;s games", "Season leaders · Summer",
                           "Coming up · Saturday 28 November"])
 
+    def test_two_day_game_after_stumps_is_coming_up_for_day_two(self):
+        stumps = dict(fixture("two", "STUMPS", [team("r1", f"{OURS} U15 Mixed", "1-93", 23, club=True),
+                                                  team("o1", "Visitors U15", "3-60", 21)]),
+                      matchSchedule=[{"matchDay": 2, "startDateTime": "2026-11-27T17:15:00+11:00"},
+                                     {"matchDay": 1, "startDateTime": "2026-11-20T17:15:00+11:00"}])
+        finished = dict(stumps, id="done2", status="COMPLETED")
+        board = run_board([stumps, finished, NEXT_WEEK])
+        coming = {game["id"]: game for game in board["coming"]}
+        self.assertNotIn("done2", coming)          # finished on day 1: no day 2 to come
+        game = coming["two"]
+        self.assertEqual((game["state"], game["day"], game["weekday"], game["start"]), ("upcoming", 2, "Fri", "5:15 pm"))
+        self.assertEqual(board["coming_day"], date(2026, 11, 27))
+        card = screen._live_card(game, with_day=True)
+        self.assertIn("Day 2", card)
+        self.assertIn("1/93", card)                 # the score so far
+
     def test_coming_up_shows_the_week_ahead(self):
         friday = fixture("fri", "UPCOMING", [team("r5", f"{OURS} U13", club=True), team("o5", "Juniors FC")],
                          start="2026-11-27T18:00:00.0000000+11:00")
