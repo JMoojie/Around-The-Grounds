@@ -272,6 +272,27 @@ class ScreenTests(unittest.TestCase):
                       'Eli Thrower <strong>4/14</strong></div>', card)
         self.assertIsNone(scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)["top"])  # only finished games
 
+    def test_two_day_game_between_days_shows_stumps(self):
+        two_days = dict(LIVE, status="PENDING", matchSchedule=[
+            {"matchDay": 1, "startDateTime": "2026-12-04T17:00:00+11:00"},
+            {"matchDay": 2, "startDateTime": "2026-12-11T17:00:00+11:00"}])
+        card = dict(SCORECARD, status="PENDING")
+        with mock.patch.object(scores, "_now", return_value=scores._local("2026-12-08T17:00:00+11:00")):
+            game = scores.summarise(two_days, card, {"r1"}, {}, "U15", date(2026, 12, 8))
+        self.assertEqual((game["state"], game["stumps"]), ("done", 1))
+        self.assertIn("Stumps · Day 1", screen._live_card(game))
+        self.assertIn("Stumps · Day 1", screen._tile(game))
+        # After the second day it's a result again, and a finished game always is.
+        with mock.patch.object(scores, "_now", return_value=scores._local("2026-12-12T09:00:00+11:00")):
+            self.assertEqual(scores.summarise(two_days, card, {"r1"}, {}, "U15", date(2026, 12, 12))["stumps"], 0)
+        with mock.patch.object(scores, "_now", return_value=scores._local("2026-12-08T17:00:00+11:00")):
+            done = scores.summarise(dict(two_days, status="COMPLETED"), dict(card, status="COMPLETED"),
+                                    {"r1"}, {}, "U15", date(2026, 12, 8))
+        self.assertEqual(done["stumps"], 0)
+        self.assertEqual(scores.summarise(dict(two_days, status="STUMPS"), dict(card, status="STUMPS"),
+                                          {"r1"}, {}, "U15", date(2026, 12, 12))["stumps"], 1)
+        self.assertIn(">Result<", screen._live_card(done))
+
     def test_washed_out_innings_show_no_score(self):
         washed = {"status": "ABANDONED", "innings": [
             {"battingTeamId": "r1", "runsScored": 0, "numberOfWicketsFallen": 0, "oversBowled": 0},

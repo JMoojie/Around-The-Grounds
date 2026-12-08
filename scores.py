@@ -260,6 +260,13 @@ def summarise(record, scorecard, club_team_ids, team_names=None, grade_name="", 
     starts = sorted(_starts(record))
     if state == "upcoming" and starts and _now() > starts[-1]:
         state = "unscored"  # under way (or over), but nobody is scoring it on PlayCricket
+    # A two-day game between days (PlayCricket's STUMPS, or scored with another day to come).
+    raw_status = str((scorecard or {}).get("status") or record.get("status") or "").upper()
+    now = _now()
+    stumps = 0
+    if state == "done" and (raw_status == "STUMPS" or (
+            raw_status not in ("COMPLETED", "FORFEIT") and len(starts) > 1 and now < starts[-1])):
+        stumps = max(1, sum(1 for moment in starts if moment <= now))
     batters, bowler = _at_the_crease(innings) if state == "live" else ([], None)
     names = {side["id"]: side["name"] for side in sides}
     detail = ([_innings_detail(i, names, n == len(innings) - 1 and str(i.get("inningsCloseType") or "").casefold()
@@ -283,6 +290,7 @@ def summarise(record, scorecard, club_team_ids, team_names=None, grade_name="", 
         "weekday": (starts[day - 1] if day else starts[0]).strftime("%a") if starts else "",
         "start_sort": starts[0].isoformat() if starts else "",
         "day": day,  # 1 or 2 for a two-day game, else 0
+        "stumps": stumps,  # a two-day game's day just played, while the next is still to come; else 0
         "venue": ground,
         "home": bool(sides and sides[0]["home"]),
         "sides": sides,

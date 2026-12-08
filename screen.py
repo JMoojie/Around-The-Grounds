@@ -24,6 +24,11 @@ def _e(value):
     return escape(str(value))
 
 
+def _done_text(game):
+    """'Result', or 'Stumps · Day 1' for a two-day game with a day still to play."""
+    return f"Stumps · Day {game['stumps']}" if game.get("stumps") else "Result"
+
+
 def _live_card(game, with_day=False):
     """A game's card. ``with_day`` adds the day to the start time (for the week ahead)."""
     state = game["state"]
@@ -31,7 +36,7 @@ def _live_card(game, with_day=False):
     if game.get("tbc"):
         start = "Date TBC"
     pill = {"live": '<span class="pill pill-live">LIVE</span>',
-            "done": f'<span class="pill pill-done">{_e(game.get("weekday", "")) + " · " if with_day and game.get("weekday") else ""}Result</span>',
+            "done": f'<span class="pill pill-done">{_e(game.get("weekday", "")) + " · " if with_day and game.get("weekday") else ""}{_done_text(game)}</span>',
             "off": f'<span class="pill pill-off">{_e(game.get("weekday", "")) + " · " if with_day and game.get("weekday") else ""}Abandoned</span>',
             "unscored": (f'<span class="pill pill-off">{_e(game.get("weekday", ""))} · No scores</span>' if with_day
                          else '<span class="pill pill-off">No live score</span>')}.get(
@@ -178,7 +183,7 @@ def _focus_card(game, wide, rows, page_note=""):
 def _tile(game):
     """A small score for the strip along the bottom."""
     state = game["state"]
-    pill = {"live": '<span class="pill pill-live">LIVE</span>', "done": '<span class="pill pill-done">Result</span>',
+    pill = {"live": '<span class="pill pill-live">LIVE</span>', "done": f'<span class="pill pill-done">{_done_text(game)}</span>',
             "off": '<span class="pill pill-off">Off</span>',
             "unscored": '<span class="pill pill-off">No live score</span>'}.get(
         state, f'<span class="pill pill-soon">{_e(game["start"] or "Today")}</span>')
