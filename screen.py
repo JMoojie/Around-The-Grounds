@@ -425,18 +425,8 @@ def _extra_pages(board):
     pages += _sent_pages()
     if board.get("coming") and config.get("show_coming"):
         pages += _grid_pages(f"Coming up · {_days(board['coming_day'], board.get('coming_until'))}",
-                             _coming_cards(board["coming"]), with_day=True)
+                             board["coming"], with_day=True)
     return pages
-
-
-def _coming_cards(coming):
-    """The week ahead's games, with fixtures still without a date ("Date TBC") only in
-    spare spaces on the last page: never a page of their own."""
-    dated = [game for game in coming if not game.get("tbc")]
-    if not dated:
-        return []
-    spare = -len(dated) % GRID_MAX
-    return dated + [game for game in coming if game.get("tbc")][:spare]
 
 
 def _mix(*groups):

@@ -198,13 +198,6 @@ class ScreenTests(unittest.TestCase):
                          ["Today&#x27;s games", "Season leaders · Summer",
                           "Coming up · Saturday 28 November"])
 
-    def test_date_tbc_games_only_fill_spare_spaces(self):
-        dated = [{"id": f"d{n}"} for n in range(9)]
-        tbc = [{"id": "t1", "tbc": True}, {"id": "t2", "tbc": True}]
-        self.assertEqual(screen._coming_cards(dated + tbc), dated)            # a full page: no TBC page
-        self.assertEqual(screen._coming_cards(dated[:8] + tbc), dated[:8] + tbc[:1])
-        self.assertEqual(screen._coming_cards(tbc), [])
-
     def test_two_day_game_after_stumps_is_coming_up_for_day_two(self):
         stumps = dict(fixture("two", "STUMPS", [team("r1", f"{OURS} U15 Mixed", "1-93", 23, club=True),
                                                   team("o1", "Visitors U15", "3-60", 21)]),
@@ -232,16 +225,14 @@ class ScreenTests(unittest.TestCase):
                        matchSchedule=[])  # PlayCricket fixtures without a date yet
         result = run_board([LAST_WEEK, sunday, NEXT_WEEK, friday, later, undated], today=date(2026, 11, 24))
         # Friday's, Saturday's and Sunday's games, in order; the week after isn't included.
-        self.assertEqual([g["team"] for g in result["coming"] if not g.get("tbc")], ["U13", "3rd XI", "U18"])
+        self.assertEqual([g["team"] for g in result["coming"]], ["U13", "3rd XI", "U18"])
         html = screen.render_board(result)
         self.assertIn('data-title="Coming up · Fri 27 – Sun 29 November"', html)
         self.assertIn("Sat 1:00 pm", html)
         self.assertIn("Starts Fri 6:00 pm", html)
-        # A fixture PlayCricket hasn't dated yet still shows, last, as "Date TBC".
-        tbc = [g for g in result["coming"] if g.get("tbc")]
-        self.assertEqual([g["team"] for g in tbc], ["5th XI"])
-        self.assertIn("Date TBC", html)
-        self.assertIn("Date and time to be confirmed", html)
+        # A fixture PlayCricket hasn't dated yet isn't in the week ahead.
+        self.assertNotIn("Date TBC", html)
+        self.assertNotIn("5th XI", html)
 
     def test_three_live_games_take_a_page_each(self):
         game = scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)
