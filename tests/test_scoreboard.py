@@ -198,6 +198,13 @@ class ScreenTests(unittest.TestCase):
                          ["Today&#x27;s games", "Season leaders · Summer",
                           "Coming up · Saturday 28 November"])
 
+    def test_date_tbc_games_only_fill_spare_spaces(self):
+        dated = [{"id": f"d{n}"} for n in range(9)]
+        tbc = [{"id": "t1", "tbc": True}, {"id": "t2", "tbc": True}]
+        self.assertEqual(screen._coming_cards(dated + tbc), dated)            # a full page: no TBC page
+        self.assertEqual(screen._coming_cards(dated[:8] + tbc), dated[:8] + tbc[:1])
+        self.assertEqual(screen._coming_cards(tbc), [])
+
     def test_two_day_game_after_stumps_is_coming_up_for_day_two(self):
         stumps = dict(fixture("two", "STUMPS", [team("r1", f"{OURS} U15 Mixed", "1-93", 23, club=True),
                                                   team("o1", "Visitors U15", "3-60", 21)]),
