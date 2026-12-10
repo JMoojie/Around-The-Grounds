@@ -27,6 +27,8 @@ if [ "$before" != "$after" ]; then
     # The web server runs as its own user (boxes set up before this change move over here).
     "$APP_DIR/deploy/pi/service-user.sh" || echo "Couldn't set up the scoreboard's own user; carrying on."
     systemctl restart around-the-grounds.service around-the-grounds-kiosk.service
+    # The public view (deploy/pi/public.sh), when it's switched on.
+    systemctl try-restart around-the-grounds-public.service 2>/dev/null || true
 else
     echo "Already up to date."
 fi
