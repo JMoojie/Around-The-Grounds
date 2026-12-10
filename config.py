@@ -63,6 +63,7 @@ DEFAULTS = {
     "sponsors": [],
     "sponsor_every": 3,
     "sponsor_seconds": 10,
+    "public_sponsors": True,          # sponsors on the public website too (public_view.py)
     # Setup page.
     "pin_hash": "",
     # Ready-for-a-club cards (provisioning.py).

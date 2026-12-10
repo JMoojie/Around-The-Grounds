@@ -348,6 +348,7 @@ def setup_page(settings, token, found=None, flash=None, sponsor_found=None, edit
     <input id="every" name="sponsor_every" type="number" min="0" max="20" value="{settings['sponsor_every']}">
     <label for="sponsor-seconds">Seconds on each sponsor</label>
     <input id="sponsor-seconds" name="sponsor_seconds" type="number" min="3" max="60" value="{settings['sponsor_seconds']}">
+    {tick("public_sponsors", "Show sponsors on the public website too (if it's switched on)")}
     <button type="submit" class="secondary">Save sponsor timing</button>''', token)}</section>""")
 
     # ---- Extra pages (sent by another program, e.g. a club's own stats archive)

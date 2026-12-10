@@ -367,8 +367,22 @@ class PublicViewTests(unittest.TestCase):
         public_view._cache.update(at=0.0, payload=None)
         self.addCleanup(lambda: config.SETTINGS_FILE.unlink(missing_ok=True))
 
-    def test_only_the_scoreboard_without_sponsors_or_popups(self):
-        config.save(sponsors=[{"name": "Big Bank", "file": ""}], show_popups=True)
+    def test_sponsors_follow_the_setting(self):
+        config.save(sponsors=[{"name": "Big Bank", "file": "b" * 32 + ".png"}], sponsor_every=4)
+        (config.SPONSOR_DIR).mkdir(parents=True, exist_ok=True)
+        (config.SPONSOR_DIR / ("b" * 32 + ".png")).write_bytes(PNG)
+        with mock.patch.object(scores, "live_board", return_value={"mode": "today", "games": [], "checked": "1 pm"}):
+            data = self.client.get("/board").get_json()       # on by default
+            self.assertIn("Big Bank", json.dumps(data["sponsors"]))
+            self.assertEqual(data["sponsor_every"], 4)
+            self.assertEqual(self.client.get("/media/sponsors/" + "b" * 32 + ".png").status_code, 200)
+            config.save(public_sponsors=False)
+            data = self.client.get("/board").get_json()
+        self.assertEqual((data["sponsors"], data["sponsor_every"]), ([], 0))
+        self.assertEqual(self.client.get("/media/sponsors/" + "b" * 32 + ".png").status_code, 404)
+
+    def test_only_the_scoreboard_without_popups(self):
+        config.save(sponsors=[{"name": "Big Bank", "file": ""}], show_popups=True, public_sponsors=False)
         event = scores.milestones(LIVE, MILESTONE_CARD, {"r1"}, {})[0]
         board = {"mode": "today", "games": [], "events": [event], "checked": "3:00 pm"}
         self.assertIn(b"AROUND THE GROUNDS", self.client.get("/").data)

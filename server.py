@@ -637,7 +637,8 @@ def setup_sponsor_remove():
 @app.post("/setup/sponsors/timing")
 @_guarded
 def setup_sponsor_timing():
-    config.save(sponsor_every=_whole("sponsor_every", 0, 20, 3), sponsor_seconds=_whole("sponsor_seconds", 3, 60, 10))
+    config.save(sponsor_every=_whole("sponsor_every", 0, 20, 3), sponsor_seconds=_whole("sponsor_seconds", 3, 60, 10),
+                public_sponsors=request.form.get("public_sponsors") == "1")
     return _done("Sponsor timing saved.")
 
 
