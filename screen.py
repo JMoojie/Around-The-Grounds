@@ -397,7 +397,7 @@ def _notice_pages():
                      if words else f'<div class="notice-poster-only">{poster}</div>')
         else:
             inner = f'<div class="notice-card">{words}</div>'
-        pages.append(("Club notice", inner))
+        pages.append(("Club notice", f'<div class="notice-count" data-count="notice:{_e(notice.get("id", ""))}" hidden></div>' + inner))
     return pages
 
 
@@ -749,6 +749,11 @@ SCRIPT = """
   const sponsorBox = document.getElementById("sponsor");
   const refresh = Number(stage.dataset.refresh) || 60, turn = Number(stage.dataset.page) || 20;
   let page = 0, loaded = false, turns = 0, sponsorAt = 0;
+  const onTv = new URLSearchParams(location.search).has("tv");  // the box's own screen
+  let opened = false;  // the first ask counts as a page open (public website reach)
+  // Reach (the setup page): a sponsor's slide or a club notice was shown. Never in the way if it fails.
+  const seen = (item) => fetch("/seen", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ item, tv: onTv }) }).catch(() => {});
   let sponsors = [], every = 0, sponsorSeconds = 10;
 
   // Long names and text are never cut off with "...": "(junior)" becomes "(Jr)";
@@ -834,6 +839,9 @@ SCRIPT = """
     title.textContent = pages[page] ? pages[page].dataset.title : "";
     dots.innerHTML = pages.length > 1 ? pages.map((_, i) => `<span class="${i === page ? "on" : ""}"></span>`).join("") : "";
     fitText(pages[page]);
+    // A club notice coming into view is counted (each time it's shown, not on every refresh).
+    const counted = pages[page] && pages[page].querySelector("[data-count]");
+    if (counted && page !== before) seen(counted.dataset.count);
   };
   // Milestone pop-ups: each shown once, one at a time, for POPUP_SECONDS.
   const POPUP_SECONDS = 12;
@@ -858,8 +866,9 @@ SCRIPT = """
   };
   const load = async () => {
     try {
-      const response = await fetch("/board", { cache: "no-store" });
+      const response = await fetch(opened ? "/board" : "/board?open=1", { cache: "no-store" });
       if (!response.ok) return;
+      opened = true;
       const board = await response.json();
       // Settings changed on the setup page: start again with the new look.
       if (board.version && board.version !== stage.dataset.version) { location.reload(); return; }
@@ -917,6 +926,8 @@ SCRIPT = """
       sponsorBox.querySelector(".sponsor-body").innerHTML = sponsor.html;
       sponsorBox.querySelectorAll(".sc-logo").forEach(sizeLogo);
       sponsorBox.classList.add("on");
+      // Count it (the setup page's Reach section); never in the way if it fails.
+      if (sponsor.id) seen(`sponsor:${sponsor.id}`);
       fitText(sponsorBox);
       sponsorTimer = setTimeout(() => { endSponsor(); show(page + 1); schedule(); }, sponsorSeconds * 1000);
       return;

@@ -40,6 +40,10 @@ button, .button { display: inline-block; margin-top: 14px; padding: 10px 18px; f
 button.secondary { background: #e4e7ee; color: #1d2433; }
 button.danger { background: #c92a2a; }
 .note { color: #5b6477; font-size: 0.9rem; }
+.reach { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 8px 0 16px; }
+.reach th, .reach td { padding: 5px 6px; border-bottom: 1px solid #e3e6ee; text-align: right; }
+.reach th:first-child, .reach td:first-child { text-align: left; }
+.reach-wrap { overflow-x: auto; }
 .flash { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; }
 .flash.ok { background: #e6f6ea; color: #1b5e2b; } .flash.err { background: #fdecec; color: #8a1c1c; }
 .sponsors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
@@ -121,7 +125,8 @@ def login_page(settings, first_time, flash=None):
     return _shell(body, settings, flash)
 
 
-def setup_page(settings, token, found=None, flash=None, sponsor_found=None, editing_sponsor="", editing_notice=""):
+def setup_page(settings, token, found=None, flash=None, sponsor_found=None, editing_sponsor="", editing_notice="",
+               reach=None):
     parts = []
 
     # ---- Wi-Fi (on the Pi only)
@@ -363,6 +368,9 @@ def setup_page(settings, token, found=None, flash=None, sponsor_found=None, edit
     key = settings.get("extra_key")
     key_text = (f'<p>Key: <code style="word-break:break-all">{_e(key)}</code></p>' if key
                 else '<p class="note">No key yet: make one to let another program send pages.</p>')
+    if reach is not None:
+        parts.append(_reach_section(reach))
+
     parts.append(f"""<section id="extra"><h2>Extra pages</h2>
     <p class="note">Pages your club's own systems send to the scoreboard (for example career stats from a club
     archive). They show after the season leaders. The sending program needs this box's address and key.</p>
@@ -397,3 +405,32 @@ def setup_page(settings, token, found=None, flash=None, sponsor_found=None, edit
     {_form("/setup/logout", '<button type="submit" class="secondary">Log out</button>', token, ' class="inline-form"')}</p>
     </section>""")
     return _shell("".join(parts), settings, flash)
+
+
+def _reach_section(reach):
+    """How many saw the scoreboard, each sponsor's slide and each notice (analytics.py)."""
+    numbers = lambda value: f"{value:,}"  # noqa: E731
+    website = "".join(f"<tr><td>{_e(p['period'])}</td><td>{numbers(p['visitors'])}</td><td>{numbers(p['opens'])}</td>"
+                      f"<td>{p['hours']:,}</td></tr>" for p in reach["website"])
+    periods = [p["period"] for p in reach["website"]]
+    heads = "".join(f'<th colspan="3">{_e(p)}</th>' for p in periods)
+    sub = "<th>TV</th><th>Web</th><th>People</th>" * len(periods)
+    items = "".join(
+        f"<tr><td>{_e(row['name'])}</td>" + "".join(
+            f"<td>{numbers(p['tv'])}</td><td>{numbers(p['web'])}</td><td>{numbers(p['people'])}</td>"
+            for p in row["periods"]) + "</tr>"
+        for row in reach["items"])
+    since = f" Counting since {_e(reach['since'])}." if reach["since"] else " Nothing counted yet."
+    return f"""<section id="reach"><h2>Reach</h2>
+    <p class="note">How many people the scoreboard reaches: useful when talking to sponsors.{since}</p>
+    <h3>Public website</h3>
+    <div class="reach-wrap"><table class="reach"><tr><th></th><th>Visitors</th><th>Page opens</th><th>Hours watched</th></tr>
+    {website}</table></div>
+    <p class="note">Visitors: different people each day, added up (someone who looks on three days counts three
+    times). Hours watched: time the page was open. No addresses are kept.</p>
+    <h3>Sponsors and notices</h3>
+    <div class="reach-wrap"><table class="reach"><tr><th></th>{heads}</tr><tr><th></th>{sub}</tr>
+    {items or '<tr><td colspan="10">No sponsors or notices yet.</td></tr>'}</table></div>
+    <p class="note">TV: times shown on the clubroom TV. Web: times shown on the public website. People: how many
+    different website visitors saw it (each day, added up).</p>
+    <p><a class="button secondary-link" href="/setup/reach.csv">Download day by day (CSV)</a></p></section>"""

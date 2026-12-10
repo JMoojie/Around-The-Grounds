@@ -8,6 +8,7 @@
 /health    "ok" (the Pi's kiosk waits for this before opening the browser)
 """
 
+import atexit
 import re
 import secrets
 import threading
@@ -19,6 +20,7 @@ import requests
 from flask import Flask, abort, jsonify, make_response, redirect, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import analytics
 import checkin
 import config
 import notice_images
@@ -86,12 +88,34 @@ def board():
         "error": result.get("error"),
         "playing": playing,
         "version": config.version(),
-        "sponsors": [{"html": sponsor_cards.card_html(s, f"/media/sponsors/{s['file']}" if s.get("file") else "")}
+        "sponsors": [{"id": s.get("id") or s.get("file", ""),
+                      "html": sponsor_cards.card_html(s, f"/media/sponsors/{s['file']}" if s.get("file") else "")}
                      for s in settings["sponsors"]],
         "sponsor_every": settings["sponsor_every"],
         "sponsor_seconds": settings["sponsor_seconds"],
         "popups": [{"id": event["id"], "html": screen.popup_html(event)} for event in new_popups],
     }))
+
+
+# Reach: sponsor slides and club notices shown on the TV (the box's own screen,
+# ?tv=1; a phone looking at this address isn't counted). See analytics.py.
+TV_REACH = analytics.Counter("tv")
+atexit.register(TV_REACH.flush, True)
+
+
+def countable_item(value):
+    """The sponsor or notice key the page sent, if it's one of the club's (else None)."""
+    item = str(value or "")
+    return item if item in dict(analytics.countable(config.load())) else None
+
+
+@app.post("/seen")
+def seen():
+    data = request.get_json(silent=True) or {}
+    item = countable_item(data.get("item"))
+    if item and data.get("tv") is True:
+        TV_REACH.shown(item)
+    return ("", 204)
 
 
 @app.get("/health")
@@ -233,8 +257,20 @@ def setup():
     else:
         page = setup_page.setup_page(settings, _token(), session.get("found"), flash, session.get("sponsor_found"),
                                      editing_sponsor=request.args.get("sponsor", ""),
-                                     editing_notice=request.args.get("notice", ""))
+                                     editing_notice=request.args.get("notice", ""),
+                                     reach=analytics.summary(TV_REACH.days(), analytics.read_days("web"), settings))
     return _no_store(make_response(page))
+
+
+@app.get("/setup/reach.csv")
+def setup_reach_csv():
+    if not _logged_in():
+        return redirect("/setup")
+    TV_REACH.flush(force=True)
+    response = make_response(analytics.csv_text(TV_REACH.days(), analytics.read_days("web"), config.load()))
+    response.headers["Content-Type"] = "text/csv; charset=utf-8"
+    response.headers["Content-Disposition"] = 'attachment; filename="scoreboard-reach.csv"'
+    return _no_store(response)
 
 
 # Guessing the PIN: after MAX_WRONG wrong PINs in a row, nobody can log in for

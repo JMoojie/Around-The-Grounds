@@ -400,6 +400,85 @@ class PublicViewTests(unittest.TestCase):
         self.assertEqual(self.client.post("/setup/login").status_code, 404)
 
 
+class ReachTests(unittest.TestCase):
+    """How many saw the scoreboard, the sponsors' slides and the notices (analytics.py)."""
+
+    def setUp(self):
+        import analytics
+        import public_view
+        self.analytics, self.public = analytics, public_view
+        for name in ("tv", "web"):
+            (config.DATA_DIR / f"reach-{name}.json").unlink(missing_ok=True)
+        public_view.REACH._data = None
+        server.TV_REACH._data = None
+        public_view._cache.update(at=0.0, payload=None)
+        self.addCleanup(lambda: config.SETTINGS_FILE.unlink(missing_ok=True))
+        config.save(sponsors=[{"id": "s1", "name": "Big Bank", "file": ""}],
+                    notices=[{"id": "n1", "heading": "Player sponsor: Alex Example", "text": "Thanks to Big Bank"}])
+
+    def test_counter(self):
+        counter = self.analytics.Counter("unit")
+        counter._data = None
+        a, b = counter.visitor("1.2.3.4", "phone"), counter.visitor("5.6.7.8", "laptop")
+        self.assertNotIn("1.2.3.4", a)          # only a code, never the address
+        counter.page(a, True, 0)
+        counter.page(a, False, 1.0)
+        counter.page(b, True, 0)
+        counter.shown("notice:n1", a)
+        counter.shown("notice:n1", a)
+        counter.shown("sponsor:s1", None)       # the TV: no visitor
+        day = next(iter(counter.days().values()))
+        self.assertEqual((day["visitors"], day["opens"], day["minutes"]), (2, 2, 1.0))
+        self.assertEqual(day["shown"]["notice:n1"], {"shown": 2, "people": 1})
+        self.assertEqual(day["shown"]["sponsor:s1"], {"shown": 1, "people": 0})
+        with mock.patch.object(self.analytics, "EVENTS_PER_VISITOR", 3):
+            c = counter.visitor("7.7.7.7", "script")
+            for _ in range(10):
+                counter.page(c, True, 0)        # one visitor can't run the numbers up
+        self.assertEqual(next(iter(counter.days().values()))["opens"], 2 + 3)
+        counter.flush(force=True)
+        self.assertTrue((config.DATA_DIR / "reach-unit.json").exists())
+        (config.DATA_DIR / "reach-unit.json").unlink()
+
+    def test_notice_pages_are_tagged(self):
+        html = "".join(inner for _title, inner in screen._notice_pages())
+        self.assertIn('data-count="notice:n1"', html)
+
+    def test_public_website_and_tv_are_counted(self):
+        web = self.public.app.test_client()
+        env = {"REMOTE_ADDR": "127.0.0.1"}
+        with mock.patch.object(scores, "live_board", return_value={"mode": "today", "games": [], "checked": "1 pm"}):
+            data = web.get("/board?open=1", headers={"X-Forwarded-For": "9.9.9.9"}, environ_base=env).get_json()
+            web.get("/board", headers={"X-Forwarded-For": "9.9.9.9"}, environ_base=env)
+            web.get("/board?open=1", headers={"X-Forwarded-For": "8.8.8.8"}, environ_base=env)
+        self.assertEqual(data["sponsors"][0]["id"], "s1")
+        for item in ("notice:n1", "sponsor:s1", "notice:made-up"):
+            web.post("/seen", json={"item": item}, headers={"X-Forwarded-For": "9.9.9.9"}, environ_base=env)
+        config.save(public_sponsors=False)
+        web.post("/seen", json={"item": "sponsor:s1"}, headers={"X-Forwarded-For": "8.8.8.8"}, environ_base=env)
+        day = next(iter(self.public.REACH.days().values()))
+        self.assertEqual((day["visitors"], day["opens"]), (2, 2))
+        self.assertEqual(day["minutes"], config.get("refresh_seconds") / 60)
+        self.assertEqual(set(day["shown"]), {"notice:n1", "sponsor:s1"})   # nothing made up
+        self.assertEqual(day["shown"]["sponsor:s1"]["shown"], 1)           # not once switched off
+
+        tv = server.app.test_client()
+        tv.post("/seen", json={"item": "sponsor:s1", "tv": True})
+        tv.post("/seen", json={"item": "sponsor:s1", "tv": False})      # a phone on :8080 isn't the TV
+        self.assertEqual(next(iter(server.TV_REACH.days().values()))["shown"]["sponsor:s1"]["shown"], 1)
+
+        # The setup page's Reach section and the download (logged in only).
+        self.public.REACH.flush(force=True)
+        self.assertEqual(tv.get("/setup/reach.csv").status_code, 302)
+        tv.post("/setup/pin", data={"pin": "2468", "again": "2468"})
+        page = tv.get("/setup").get_data(as_text=True)
+        self.assertIn('id="reach"', page)
+        self.assertIn("Notice: Player sponsor: Alex Example", page)
+        csv_text = tv.get("/setup/reach.csv").get_data(as_text=True)
+        self.assertIn("Sponsor: Big Bank - shown on TV", csv_text.splitlines()[0])
+        self.assertEqual(csv_text.splitlines()[1].split(",")[1:4], ["2", "2", str(round(config.get("refresh_seconds") / 3600, 2))])
+
+
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
 
 
