@@ -360,6 +360,32 @@ class ServerTests(unittest.TestCase):
         self.assertIn("Trying again", data["html"])
 
 
+class PublicViewTests(unittest.TestCase):
+    def setUp(self):
+        import public_view
+        self.client = public_view.app.test_client()
+        public_view._cache.update(at=0.0, payload=None)
+        self.addCleanup(lambda: config.SETTINGS_FILE.unlink(missing_ok=True))
+
+    def test_only_the_scoreboard_without_sponsors_or_popups(self):
+        config.save(sponsors=[{"name": "Big Bank", "file": ""}], show_popups=True)
+        event = scores.milestones(LIVE, MILESTONE_CARD, {"r1"}, {})[0]
+        board = {"mode": "today", "games": [], "events": [event], "checked": "3:00 pm"}
+        self.assertIn(b"AROUND THE GROUNDS", self.client.get("/").data)
+        with mock.patch.object(scores, "live_board", return_value=board) as live, \
+                mock.patch.object(popups, "fresh") as fresh:
+            data = self.client.get("/board").get_json()
+            self.client.get("/board")
+        self.assertEqual((data["sponsors"], data["popups"], data["checked"]), ([], [], "3:00 pm"))
+        self.assertNotIn("Big Bank", json.dumps(data))
+        fresh.assert_not_called()             # visitors never use up the TV's popups
+        self.assertEqual(live.call_count, 1)  # built once for everyone, not per visitor
+        for path in ("/setup", "/remote", "/media/sponsors/" + "a" * 32 + ".png"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+        self.assertEqual(self.client.post("/api/pages").status_code, 404)
+        self.assertEqual(self.client.post("/setup/login").status_code, 404)
+
+
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
 
 
