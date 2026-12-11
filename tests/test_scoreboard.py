@@ -294,6 +294,20 @@ class ScreenTests(unittest.TestCase):
         with match_day():
             self.assertIsNone(scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)["top"])  # only finished games
 
+    def test_innings_over_shows_the_club_batting(self):
+        with match_day():
+            playing = scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)
+            closed = json.loads(json.dumps(SCORECARD))
+            closed["innings"][1]["inningsCloseType"] = "All Out"
+            over = scores.summarise(LIVE, closed, {"r1"}, {}, "U13", TODAY)
+        # The visitors batting: their card.
+        self.assertIn("Batting · Visitors U13", screen._focus_card(playing, True, 10))
+        # Their innings over, the game not yet finalised: back to our batting, theirs underneath.
+        card = screen._focus_card(over, True, 10)
+        self.assertIn(f"Batting · {config.get('short_name')}", card)
+        self.assertIn("D Hitter", card)
+        self.assertIn('<p class="earlier"><strong>Visitors U13 42</strong>', card)
+
     def test_live_on_playcricket_but_not_really(self):
         # Started in the app at 5:15 pm and never scored.
         empty = fixture("u11", "LIVE", [team("r9", f"{OURS} U11 Mixed", club=True), team("o9", "Visitors U11")],

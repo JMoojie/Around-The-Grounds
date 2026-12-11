@@ -117,10 +117,15 @@ def _focus_card(game, wide, rows, page_note=""):
         for side in game["sides"]
     )
     innings = game.get("innings") or []
-    current = innings[-1] if innings else None
+    ours = {side["id"]: side["ours"] for side in game["sides"]}
+    # The innings being played; with none in play (an innings just ended, the game
+    # waiting to be finalised) the club's own latest batting innings.
+    shown = len(innings) - 1
+    if innings and not innings[-1]["in_progress"]:
+        shown = max((n for n, inning in enumerate(innings) if ours.get(inning["team_id"])), default=shown)
+    current = innings[shown] if innings else None
     body = ""
     if current:
-        ours = {side["id"]: side["ours"] for side in game["sides"]}
         batting_name = _short() if ours.get(current["team_id"]) else current["team"]
         bowling_side = next((side for side in game["sides"] if side["id"] != current["team_id"]), None)
         bowling_name = _side_name(bowling_side) if bowling_side else ""
@@ -149,7 +154,7 @@ def _focus_card(game, wide, rows, page_note=""):
             f"Run rate {current['run_rate']}" if current["run_rate"] else "",
         ) if part)
         earlier = ""
-        for inning in innings[:-1]:
+        for inning in innings[:shown] + innings[shown + 1:]:
             top_bat = sorted(inning["batting"], key=lambda b: -b["runs"])[:2]
             top_bowl = sorted(inning["bowling"], key=lambda b: (-b["wickets"], b["runs"]))[:2]
             who = _short() if ours.get(inning["team_id"]) else inning["team"]
