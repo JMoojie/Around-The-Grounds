@@ -107,7 +107,9 @@ def _innings_score(inning):
     """'5/70' (wickets/runs, Australian style), '59' when all out, '6/180d' declared."""
     runs = inning.get("runsScored") or 0
     wickets = inning.get("numberOfWicketsFallen") or 0
-    all_out = str(inning.get("inningsCloseType") or "").casefold() == "all out" or wickets >= 10
+    # Ten wickets is all out, except in junior games where the batters carry on (unlimited wickets).
+    all_out = (str(inning.get("inningsCloseType") or "").casefold() == "all out"
+               or (wickets >= 10 and not _still_batting(inning)))
     text = f"{runs}" if all_out else f"{wickets}/{runs}"
     return text + ("d" if inning.get("isDeclared") else "")
 
@@ -160,6 +162,30 @@ def _balls(overs):
         return int(whole) * 6 + int(part)
     except (TypeError, ValueError):
         return 0
+
+
+def _still_batting(inning):
+    """Is this innings still being played? PlayCricket may close it once the target is
+    passed, but juniors bat on to the overs or time: batters at the crease or a
+    bowler on means it's still going."""
+    if str(inning.get("inningsCloseType") or "").casefold() in ("in progress", ""):
+        return True
+    return (any(b.get("isOnStrike") or b.get("isOnNonStrike") for b in inning.get("batting") or [])
+            or any(b.get("isBowling") for b in inning.get("bowling") or []))
+
+
+def _batting_on(innings, names):
+    """'Visitors U13 passed 71 · batting on' when a one-innings chase is past the
+    target and still batting (juniors play on), else ''."""
+    if len(innings) != 2 or not _still_batting(innings[1]):
+        return ""
+    first, chase = innings
+    if str(first.get("battingTeamId")) == str(chase.get("battingTeamId")):
+        return ""
+    target = (first.get("runsScored") or 0) + 1
+    if (chase.get("runsScored") or 0) < target:
+        return ""
+    return f"{names.get(str(chase.get('battingTeamId')), '')} passed the target of {target} · batting on".strip()
 
 
 def _innings_detail(inning, names, in_progress):
@@ -279,9 +305,11 @@ def summarise(record, scorecard, club_team_ids, team_names=None, grade_name="", 
         stumps = max(1, sum(1 for moment in starts if moment <= now))
     batters, bowler = _at_the_crease(innings) if state == "live" else ([], None)
     names = {side["id"]: side["name"] for side in sides}
-    detail = ([_innings_detail(i, names, n == len(innings) - 1 and str(i.get("inningsCloseType") or "").casefold()
-                               in ("in progress", ""))
+    detail = ([_innings_detail(i, names, n == len(innings) - 1 and _still_batting(i))
                for n, i in enumerate(innings)] if state == "live" else [])
+    if state == "live" and innings and _still_batting(innings[-1]):
+        for side in sides:  # the side batting on past the target is still the batting side
+            side["batting"] = side["id"] == str(innings[-1].get("battingTeamId"))
     today = today or _now().date()
     day = next((n for n, moment in enumerate(starts, 1) if moment.date() == today), 0) if len(starts) > 1 else 0
     venue = record.get("venue") or {}
@@ -290,6 +318,8 @@ def summarise(record, scorecard, club_team_ids, team_names=None, grade_name="", 
     result = ((scorecard or {}).get("matchSummary") or {}).get("resultText") or record.get("resultText") or ""
     if "(local time)" in result:
         result = ""  # PlayCricket's start time standing in for a result that isn't there
+    if state == "live":
+        result = _batting_on(innings, names) or result  # not "won by" while they're still batting
     return {
         "id": record.get("id"),
         "team": sides[0]["name"] if sides else "",

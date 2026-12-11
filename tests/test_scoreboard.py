@@ -299,6 +299,8 @@ class ScreenTests(unittest.TestCase):
             playing = scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)
             closed = json.loads(json.dumps(SCORECARD))
             closed["innings"][1]["inningsCloseType"] = "All Out"
+            for row in closed["innings"][1]["batting"] + closed["innings"][1]["bowling"]:
+                row.update(isOnStrike=False, isOnNonStrike=False, isBowling=False)  # nobody left out there
             over = scores.summarise(LIVE, closed, {"r1"}, {}, "U13", TODAY)
         # The visitors batting: their card.
         self.assertIn("Batting · Visitors U13", screen._focus_card(playing, True, 10))
@@ -307,6 +309,30 @@ class ScreenTests(unittest.TestCase):
         self.assertIn(f"Batting · {config.get('short_name')}", card)
         self.assertIn("D Hitter", card)
         self.assertIn('<p class="earlier"><strong>Visitors U13 42</strong>', card)
+
+    def test_juniors_bat_on_past_the_target(self):
+        # The visitors pass 70 and keep batting (juniors play to the overs), 12 down
+        # (unlimited wickets); PlayCricket has closed the innings and calls the game.
+        chase = json.loads(json.dumps(SCORECARD))
+        chase["innings"][1].update(runsScored=96, numberOfWicketsFallen=12, oversBowled=14,
+                                   inningsCloseType="Target Reached")
+        chase["matchSummary"] = {"resultText": "Visitors U13 won by 0 wickets",
+                                 "teams": [{"id": "o1", "isBatting": False}, {"id": "r1", "isBatting": False}]}
+        with match_day():
+            game = scores.summarise(LIVE, chase, {"r1"}, {}, "U13", TODAY)
+        self.assertEqual(game["result"], "Visitors U13 passed the target of 71 · batting on")
+        visitors = next(side for side in game["sides"] if side["id"] == "o1")
+        self.assertEqual((visitors["score"], visitors["batting"]), ("12/96", True))
+        card = screen._focus_card(game, True, 10)
+        self.assertIn("Batting · Visitors U13", card)       # still their card, not ours
+        self.assertIn('<tr class="in"><td>A Batter', card)
+        self.assertIn("C Bowler &bull;", card)
+        # Once nobody is out there, it's an innings like any other.
+        for row in chase["innings"][1]["batting"] + chase["innings"][1]["bowling"]:
+            row.update(isOnStrike=False, isOnNonStrike=False, isBowling=False)
+        with match_day():
+            game = scores.summarise(LIVE, chase, {"r1"}, {}, "U13", TODAY)
+        self.assertEqual(game["result"], "Visitors U13 won by 0 wickets")
 
     def test_live_on_playcricket_but_not_really(self):
         # Started in the app at 5:15 pm and never scored.
