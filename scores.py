@@ -27,6 +27,7 @@ LEADERS_MAX_AGE = 60 * 60        # season statistics (they change after games ar
 LEADERS_ROWS = 10
 
 COMING_DAYS = 7                  # "Coming up": every game in the week from the next match day
+LIVE_UNSCORED_AFTER = timedelta(minutes=45)  # "LIVE" with nothing scored this long after the start: not live
 STATE_ORDER = {"live": 0, "upcoming": 1, "done": 2, "unscored": 3, "off": 4}
 
 _lock = threading.Lock()
@@ -260,6 +261,15 @@ def summarise(record, scorecard, club_team_ids, team_names=None, grade_name="", 
     starts = sorted(_starts(record))
     if state == "upcoming" and starts and _now() > starts[-1]:
         state = "unscored"  # under way (or over), but nobody is scoring it on PlayCricket
+    # PlayCricket says LIVE but it isn't: started in the app and never scored, or
+    # left on LIVE after the game ended.
+    scored = any(side["score"] for side in sides)
+    if state == "live" and starts:
+        latest = max((m for m in starts if m <= _now()), default=starts[0])  # today's start, on a two-day game
+        if _now().date() > starts[-1].date():
+            state = "done" if scored else "unscored"  # its last day is over
+        elif not scored and _now() > latest + LIVE_UNSCORED_AFTER:
+            state = "unscored"
     # A two-day game between days (PlayCricket's STUMPS, or scored with another day to come).
     raw_status = str((scorecard or {}).get("status") or record.get("status") or "").upper()
     now = _now()

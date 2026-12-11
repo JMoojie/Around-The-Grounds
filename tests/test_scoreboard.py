@@ -72,6 +72,11 @@ SCORECARD = {
     ],
 }
 UPCOMING = fixture("soon1", "UPCOMING", [team("r2", f"{OURS} 1st XI", club=True), team("o2", "Rivals 1st XI")])
+def match_day():
+    """The sample games' day (mid-morning), so tests don't depend on today's date."""
+    return mock.patch.object(scores, "_now", return_value=scores._local("2026-11-21T10:00:00+11:00"))
+
+
 OTHER_CLUB = fixture("other", "LIVE", [team("x1", "Somewhere U13B Gold"), team("x2", "Someone Else")])
 LAST_WEEK = fixture("old", "COMPLETED", [team("r3", f"{OURS} 2nd XI", "120", 40, club=True),
                                          team("o3", "Old Rivals", "3-121", 30)],
@@ -109,7 +114,8 @@ def run_board(matches, today=TODAY):
 
 class ScoresTests(unittest.TestCase):
     def test_live_game(self):
-        game = scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13 Sat B", TODAY)
+        with match_day():
+            game = scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13 Sat B", TODAY)
         self.assertEqual(game["state"], "live")
         self.assertEqual(game["team"], "U13 Mixed")
         self.assertEqual([(s["name"], s["score"], s["overs"], s["ours"]) for s in game["sides"]],
@@ -235,7 +241,8 @@ class ScreenTests(unittest.TestCase):
         self.assertNotIn("5th XI", html)
 
     def test_three_live_games_take_a_page_each(self):
-        game = scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)
+        with match_day():
+            game = scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)
         html = screen.render_board({"mode": "today", "games": [game, dict(game, id="b"), dict(game, id="c")]})
         self.assertEqual(html.count('class="live-page'), 3)
         self.assertIn("1 of 3", html)
@@ -284,7 +291,27 @@ class ScreenTests(unittest.TestCase):
         card = screen._live_card(game, with_day=True)
         self.assertIn('<div class="game-top">Dana Hitter <strong>66</strong> (52) &nbsp;·&nbsp; '
                       'Eli Thrower <strong>4/14</strong></div>', card)
-        self.assertIsNone(scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)["top"])  # only finished games
+        with match_day():
+            self.assertIsNone(scores.summarise(LIVE, SCORECARD, {"r1"}, {}, "U13", TODAY)["top"])  # only finished games
+
+    def test_live_on_playcricket_but_not_really(self):
+        # Started in the app at 5:15 pm and never scored.
+        empty = fixture("u11", "LIVE", [team("r9", f"{OURS} U11 Mixed", club=True), team("o9", "Visitors U11")],
+                        start="2026-12-11T17:15:00+11:00")
+        at = lambda moment: mock.patch.object(scores, "_now", return_value=scores._local(moment))  # noqa: E731
+        with at("2026-12-11T17:40:00+11:00"):
+            self.assertEqual(scores.summarise(empty, {"status": "LIVE"}, {"r9"})["state"], "live")  # just started
+        with at("2026-12-11T20:00:00+11:00"):
+            game = scores.summarise(empty, {"status": "LIVE"}, {"r9"})
+        self.assertEqual(game["state"], "unscored")
+        self.assertIn("No live score", screen._tile(game))
+        with at("2026-12-12T00:52:00+11:00"):
+            self.assertEqual(scores.summarise(empty, {"status": "LIVE"}, {"r9"})["state"], "unscored")
+        # Scored, but left on LIVE after its day: a result waiting to be confirmed.
+        with at("2026-11-21T18:00:00+11:00"):
+            self.assertEqual(scores.summarise(LIVE, SCORECARD, {"r1"})["state"], "live")
+        with at("2026-11-22T09:00:00+11:00"):
+            self.assertEqual(scores.summarise(LIVE, SCORECARD, {"r1"})["state"], "done")
 
     def test_two_day_game_between_days_shows_stumps(self):
         two_days = dict(LIVE, status="PENDING", matchSchedule=[
@@ -303,8 +330,9 @@ class ScreenTests(unittest.TestCase):
             done = scores.summarise(dict(two_days, status="COMPLETED"), dict(card, status="COMPLETED"),
                                     {"r1"}, {}, "U15", date(2026, 12, 8))
         self.assertEqual(done["stumps"], 0)
-        self.assertEqual(scores.summarise(dict(two_days, status="STUMPS"), dict(card, status="STUMPS"),
-                                          {"r1"}, {}, "U15", date(2026, 12, 12))["stumps"], 1)
+        with mock.patch.object(scores, "_now", return_value=scores._local("2026-12-08T17:00:00+11:00")):
+            self.assertEqual(scores.summarise(dict(two_days, status="STUMPS"), dict(card, status="STUMPS"),
+                                              {"r1"}, {}, "U15", date(2026, 12, 8))["stumps"], 1)
         self.assertIn(">Result<", screen._live_card(done))
 
     def test_washed_out_innings_show_no_score(self):
