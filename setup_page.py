@@ -40,10 +40,18 @@ button, .button { display: inline-block; margin-top: 14px; padding: 10px 18px; f
 button.secondary { background: #e4e7ee; color: #1d2433; }
 button.danger { background: #c92a2a; }
 .note { color: #5b6477; font-size: 0.9rem; }
-.reach { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 8px 0 16px; }
-.reach th, .reach td { padding: 5px 6px; border-bottom: 1px solid #e3e6ee; text-align: right; }
-.reach th:first-child, .reach td:first-child { text-align: left; }
+.reach { width: 100%; border-collapse: collapse; font-size: 0.95rem; margin: 8px 0 16px; }
+.reach th, .reach td { padding: 7px 8px; border-bottom: 1px solid #e3e6ee; text-align: right; white-space: nowrap; }
+.reach th { font-size: 0.85rem; color: #5b6477; font-weight: 600; }
+.reach th:first-child, .reach td:first-child { text-align: left; white-space: normal; width: 100%; }
 .reach-wrap { overflow-x: auto; }
+.reach-periods > input { position: absolute; opacity: 0; pointer-events: none; }
+.reach-periods > label { display: inline-block; margin: 4px 6px 8px 0; padding: 7px 14px; border-radius: 999px;
+                         background: #e4e7ee; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.reach-period { display: none; }
+#rp0:checked ~ label[for=rp0], #rp1:checked ~ label[for=rp1], #rp2:checked ~ label[for=rp2] {
+    background: #1d4ed8; color: #fff; }
+#rp0:checked ~ .reach-period.p0, #rp1:checked ~ .reach-period.p1, #rp2:checked ~ .reach-period.p2 { display: block; }
 .flash { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; }
 .flash.ok { background: #e6f6ea; color: #1b5e2b; } .flash.err { background: #fdecec; color: #8a1c1c; }
 .sponsors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
@@ -416,13 +424,26 @@ def _reach_section(reach):
     website = "".join(f"<tr><td>{_e(p['period'])}</td><td>{numbers(p['visitors'])}</td><td>{numbers(p['opens'])}</td>"
                       f"<td>{p['hours']:,}</td></tr>" for p in reach["website"])
     periods = [p["period"] for p in reach["website"]]
-    heads = "".join(f'<th colspan="3">{_e(p)}</th>' for p in periods)
-    sub = "<th>TV</th><th>Web</th><th>People</th>" * len(periods)
-    items = "".join(
-        f"<tr><td>{_e(row['name'])}</td>" + "".join(
-            f"<td>{numbers(p['tv'])}</td><td>{numbers(p['web'])}</td><td>{numbers(p['people'])}</td>"
-            for p in row["periods"]) + "</tr>"
-        for row in reach["items"])
+
+    def table(kind, heading, n):
+        rows = "".join(
+            f"<tr><td>{_e(name.partition(': ')[2] or name)}</td><td>{numbers(row['periods'][n]['tv'])}</td>"
+            f"<td>{numbers(row['periods'][n]['web'])}</td><td>{numbers(row['periods'][n]['people'])}</td></tr>"
+            for row in reach["items"] for name in (row["name"],) if name.startswith(kind + ": "))
+        if not rows:
+            return ""
+        return (f'<div class="reach-wrap"><table class="reach"><tr><th>{heading}</th><th>On the TV</th>'
+                f'<th>On the website</th><th>Website people</th></tr>{rows}</table></div>')
+
+    switch = "".join(f'<input type="radio" name="reach-period" id="rp{n}"{" checked" if n == 0 else ""}>'
+                     for n in range(len(periods)))
+    switch += "".join(f'<label for="rp{n}">{_e(period)}</label>' for n, period in enumerate(periods))
+    tables = "".join(
+        f'<div class="reach-period p{n}">'
+        + (table("Sponsor", "Sponsor", n) + table("Notice", "Notice", n)
+           or '<p class="note">No sponsors or notices yet.</p>')
+        + "</div>"
+        for n in range(len(periods)))
     since = f" Counting since {_e(reach['since'])}." if reach["since"] else " Nothing counted yet."
     return f"""<section id="reach"><h2>Reach</h2>
     <p class="note">How many people the scoreboard reaches: useful when talking to sponsors.{since}</p>
@@ -432,8 +453,7 @@ def _reach_section(reach):
     <p class="note">Visitors: different people each day, added up (someone who looks on three days counts three
     times). Hours watched: time the page was open. No addresses are kept.</p>
     <h3>Sponsors and notices</h3>
-    <div class="reach-wrap"><table class="reach"><tr><th></th>{heads}</tr><tr><th></th>{sub}</tr>
-    {items or '<tr><td colspan="10">No sponsors or notices yet.</td></tr>'}</table></div>
-    <p class="note">TV: times shown on the clubroom TV. Web: times shown on the public website. People: how many
-    different website visitors saw it (each day, added up).</p>
+    <div class="reach-periods">{switch}{tables}</div>
+    <p class="note">On the TV: times shown on the clubroom TV. On the website: times shown on the public website.
+    Website people: how many different website visitors saw it (each day, added up).</p>
     <p><a class="button secondary-link" href="/setup/reach.csv">Download day by day (CSV)</a></p></section>"""
