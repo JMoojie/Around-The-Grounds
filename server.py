@@ -670,6 +670,13 @@ def setup_sponsor_remove():
     return _done("Sponsor not found.", "err")
 
 
+@app.post("/setup/notices/timing")
+@_guarded
+def setup_notice_timing():
+    config.save(notice_seconds=_whole("notice_seconds", 3, 300, 5))
+    return _done("Notice timing saved.")
+
+
 @app.post("/setup/sponsors/timing")
 @_guarded
 def setup_sponsor_timing():

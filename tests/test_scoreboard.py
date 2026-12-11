@@ -334,6 +334,19 @@ class ScreenTests(unittest.TestCase):
             game = scores.summarise(LIVE, chase, {"r1"}, {}, "U13", TODAY)
         self.assertEqual(game["result"], "Visitors U13 won by 0 wickets")
 
+    def test_notices_have_their_own_time(self):
+        self.addCleanup(lambda: config.SETTINGS_FILE.unlink(missing_ok=True))
+        self.assertEqual(config.get("notice_seconds"), 5)
+        self.assertIn('data-notice="5"', screen.render_page())
+        client = server.app.test_client()
+        client.post("/setup/pin", data={"pin": "2468", "again": "2468"})
+        page = client.get("/setup").get_data(as_text=True)
+        self.assertIn('name="notice_seconds"', page)
+        token = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        client.post("/setup/notices/timing", data={"csrf": token, "notice_seconds": "8"})
+        self.assertEqual(config.get("notice_seconds"), 8)
+        self.assertIn('data-notice="8"', screen.render_page())
+
     def test_yesterdays_live_game_is_not_todays(self):
         friday = fixture("u11", "LIVE", [team("r9", f"{OURS} U11 Mixed", club=True), team("o9", "Visitors U11")],
                          start="2026-12-11T17:15:00+11:00")

@@ -59,6 +59,7 @@ DEFAULTS = {
     "extra_key": "",                  # the key that program needs (made on the setup page)
     # Notices: [{"id", "heading", "text", "until": "YYYY-MM-DD" or ""}], each a page in the rotation.
     "notices": [],
+    "notice_seconds": 5,              # how long each notice's page stays up
     # Sponsors: [{"file": ..., "name": ...}], one shown after every N pages.
     "sponsors": [],
     "sponsor_every": 3,

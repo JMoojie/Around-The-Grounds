@@ -753,6 +753,7 @@ SCRIPT = """
   const checked = document.getElementById("checked"), dots = document.getElementById("dots");
   const sponsorBox = document.getElementById("sponsor");
   const refresh = Number(stage.dataset.refresh) || 60, turn = Number(stage.dataset.page) || 20;
+  const noticeTurn = Number(stage.dataset.notice) || turn;  // club notices have their own time
   let page = 0, loaded = false, turns = 0, sponsorAt = 0;
   const onTv = new URLSearchParams(location.search).has("tv");  // the box's own screen
   let opened = false;  // the first ask counts as a page open (public website reach)
@@ -922,7 +923,9 @@ SCRIPT = """
   };
   const schedule = () => {
     clearTimeout(turnTimer);
-    if (!paused) turnTimer = setTimeout(nextPage, turn * 1000);
+    const current = body.querySelectorAll(".live-page")[page];
+    const seconds = current && current.querySelector('[data-count^="notice:"]') ? noticeTurn : turn;
+    if (!paused) turnTimer = setTimeout(nextPage, seconds * 1000);
   };
   const nextPage = () => {
     turns += 1;
@@ -1017,7 +1020,7 @@ def render_page():
 <title>{escape(settings["title"])}</title>
 <style>{STYLE}{theme_css(settings)}</style></head>
 <body>
-<div id="stage" data-refresh="{settings["refresh_seconds"]}" data-page="{settings["page_seconds"]}"
+<div id="stage" data-refresh="{settings["refresh_seconds"]}" data-page="{settings["page_seconds"]}" data-notice="{settings["notice_seconds"]}"
      data-version="{escape(config.version())}">
   <div class="topbar">
     <div class="brand">{logo}<div class="club">{escape(settings["title"].upper())}{note}<small>{escape(club.upper())}</small></div></div>

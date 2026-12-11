@@ -282,6 +282,9 @@ def setup_page(settings, token, found=None, flash=None, sponsor_found=None, edit
     <label for="notice-until">Show until (optional)</label>
     <input id="notice-until" name="until" type="date" min="{today.isoformat()}">
     <button type="submit">Add notice</button>''', token, ' enctype="multipart/form-data"')}
+    {_form("/setup/notices/timing", f'''<label for="notice-seconds">Seconds on each notice</label>
+    <input id="notice-seconds" name="notice_seconds" type="number" min="3" max="300" value="{settings['notice_seconds']}">
+    <button type="submit" class="secondary">Save notice timing</button>''', token)}
     </section>""")
 
     # ---- Sponsors
