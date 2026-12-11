@@ -27,6 +27,7 @@ LEADERS_MAX_AGE = 60 * 60        # season statistics (they change after games ar
 LEADERS_ROWS = 10
 
 COMING_DAYS = 7                  # "Coming up": every game in the week from the next match day
+LIVE_PAST_MIDNIGHT = timedelta(hours=12)     # a LIVE game from yesterday still counts this long after its start
 LIVE_UNSCORED_AFTER = timedelta(minutes=45)  # "LIVE" with nothing scored this long after the start: not live
 STATE_ORDER = {"live": 0, "upcoming": 1, "done": 2, "unscored": 3, "off": 4}
 
@@ -74,11 +75,14 @@ def _starts(record):
 
 
 def is_today(record, today):
-    """Scheduled today, or a game still in progress from an earlier day."""
+    """Scheduled today, or a game from last night still going past midnight. A game
+    PlayCricket leaves on LIVE (never closed off) isn't one of today's games the next day."""
     if any(moment.date() == today for moment in _starts(record)):
         return True
-    return str(record.get("status") or "").upper() == "LIVE" and any(
-        moment.date() < today for moment in _starts(record))
+    now = _now()
+    scored = any(str(team.get("scoreText") or "").strip() for team in record.get("teams") or [])
+    return scored and str(record.get("status") or "").upper() == "LIVE" and any(
+        moment.date() < today and now - moment < LIVE_PAST_MIDNIGHT for moment in _starts(record))
 
 
 def team_label(name):

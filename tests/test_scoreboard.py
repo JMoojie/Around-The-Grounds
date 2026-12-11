@@ -334,6 +334,19 @@ class ScreenTests(unittest.TestCase):
             game = scores.summarise(LIVE, chase, {"r1"}, {}, "U13", TODAY)
         self.assertEqual(game["result"], "Visitors U13 won by 0 wickets")
 
+    def test_yesterdays_live_game_is_not_todays(self):
+        friday = fixture("u11", "LIVE", [team("r9", f"{OURS} U11 Mixed", club=True), team("o9", "Visitors U11")],
+                         start="2026-12-11T17:15:00+11:00")
+        at = lambda moment: mock.patch.object(scores, "_now", return_value=scores._local(moment))  # noqa: E731
+        with at("2026-12-12T00:30:00+11:00"):   # never scored: gone at midnight
+            self.assertFalse(scores.is_today(friday, date(2026, 12, 12)))
+        playing = fixture("late", "LIVE", [team("r9", f"{OURS} U11 Mixed", "3-80", 18, club=True),
+                                           team("o9", "Visitors U11", "90", 20)], start="2026-12-11T17:15:00+11:00")
+        with at("2026-12-12T00:30:00+11:00"):   # being scored, still going just after midnight
+            self.assertTrue(scores.is_today(playing, date(2026, 12, 12)))
+        with at("2026-12-12T09:00:00+11:00"):   # left on LIVE: not one of Saturday's games
+            self.assertFalse(scores.is_today(playing, date(2026, 12, 12)))
+
     def test_live_on_playcricket_but_not_really(self):
         # Started in the app at 5:15 pm and never scored.
         empty = fixture("u11", "LIVE", [team("r9", f"{OURS} U11 Mixed", club=True), team("o9", "Visitors U11")],
