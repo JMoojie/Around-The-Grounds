@@ -6,7 +6,7 @@ games, the latest results and the next match day's fixtures.
 """
 
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 import config
 import playcricket as pc
@@ -29,6 +29,8 @@ LEADERS_ROWS = 10
 COMING_DAYS = 7                  # "Coming up": every game in the week from the next match day
 LIVE_PAST_MIDNIGHT = timedelta(hours=12)     # a LIVE game from yesterday still counts this long after its start
 LIVE_UNSCORED_AFTER = timedelta(minutes=45)  # "LIVE" with nothing scored this long after the start: not live
+DAY_GAME_BEFORE = time(15, 0)    # a game starting before this is a day game (not an evening one) ...
+DAY_GAME_CLOSE = time(19, 30)    # ... and is over for the day by this time, even if PlayCricket still says LIVE
 STATE_ORDER = {"live": 0, "upcoming": 1, "done": 2, "unscored": 3, "off": 4}
 
 _lock = threading.Lock()
@@ -298,6 +300,9 @@ def summarise(record, scorecard, club_team_ids, team_names=None, grade_name="", 
         latest = max((m for m in starts if m <= _now()), default=starts[0])  # today's start, on a two-day game
         if _now().date() > starts[-1].date():
             state = "done" if scored else "unscored"  # its last day is over
+        elif (latest.date() == _now().date() and latest.time() < DAY_GAME_BEFORE
+              and _now().time() >= DAY_GAME_CLOSE):
+            state = "done" if scored else "unscored"  # a day game's play is over by 7:30 pm
         elif not scored and _now() > latest + LIVE_UNSCORED_AFTER:
             state = "unscored"
     # A two-day game between days (PlayCricket's STUMPS, or scored with another day to come).

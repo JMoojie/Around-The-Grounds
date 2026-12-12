@@ -379,6 +379,21 @@ class ScreenTests(unittest.TestCase):
         with at("2026-11-22T09:00:00+11:00"):
             self.assertEqual(scores.summarise(LIVE, SCORECARD, {"r1"})["state"], "done")
 
+    def test_day_game_left_on_live_finishes_at_half_past_seven(self):
+        firsts = dict(LIVE, matchSchedule=[{"matchDay": 1, "startDateTime": "2026-11-21T12:30:00.0000000+11:00"}])
+        def at(clock, record=firsts, card=SCORECARD):
+            with mock.patch.object(scores, "_now", return_value=scores._local(f"2026-11-21T{clock}:00+11:00")):
+                return scores.summarise(record, card, {"r1"}, {}, "Division 1", TODAY)
+        self.assertEqual(at("19:29")["state"], "live")
+        self.assertEqual((at("19:30")["state"], at("19:30")["stumps"]), ("done", 0))
+        # Day one of a two-day game: stumps, with day two still to come.
+        two_days = dict(firsts, matchSchedule=firsts["matchSchedule"] + [
+            {"matchDay": 2, "startDateTime": "2026-11-28T12:30:00.0000000+11:00"}])
+        self.assertEqual((at("19:45", two_days)["state"], at("19:45", two_days)["stumps"]), ("done", 1))
+        # An evening game (started after 3 pm) keeps going.
+        evening = dict(LIVE, matchSchedule=[{"matchDay": 1, "startDateTime": "2026-11-21T17:30:00.0000000+11:00"}])
+        self.assertEqual(at("19:45", evening)["state"], "live")
+
     def test_two_day_game_between_days_shows_stumps(self):
         two_days = dict(LIVE, status="PENDING", matchSchedule=[
             {"matchDay": 1, "startDateTime": "2026-12-04T17:00:00+11:00"},
