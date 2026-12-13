@@ -490,6 +490,19 @@ class PublicViewTests(unittest.TestCase):
         self.assertEqual((data["sponsors"], data["sponsor_every"]), ([], 0))
         self.assertEqual(self.client.get("/media/sponsors/" + "b" * 32 + ".png").status_code, 404)
 
+    def test_settings_version_is_current_even_when_the_scores_are_cached(self):
+        # A stale version would make every open page reload itself until the cache ran out.
+        with mock.patch.object(scores, "live_board", return_value={"mode": "today", "games": [], "checked": "1 pm"}):
+            self.client.get("/board")
+            config.save(notice_seconds=7)
+            self.assertEqual(self.client.get("/board").get_json()["version"], config.version())
+
+    def test_new_scores_wait_for_the_page_turn(self):
+        script = screen.SCRIPT
+        self.assertIn("pending = board;", script)
+        turn = script[script.index("const nextPage"):script.index("const remote")]
+        self.assertLess(turn.index("applyPending();"), turn.index("show(page + 1);"))
+
     def test_only_the_scoreboard_without_popups(self):
         config.save(sponsors=[{"name": "Big Bank", "file": ""}], show_popups=True, public_sponsors=False)
         event = scores.milestones(LIVE, MILESTONE_CARD, {"r1"}, {})[0]

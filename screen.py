@@ -870,6 +870,36 @@ SCRIPT = """
     popupQueue.push(popup);
     nextPopup();
   };
+  // The latest board from the scoreboard, put on screen at the next page turn.
+  let pending = null, shownHtml = null;
+  const pageKey = (pages, n) => {  // "Live scores#2": a page's title and which of that title it is
+    const title = pages[n] ? pages[n].dataset.title : "";
+    return `${title}#${pages.slice(0, n).filter((p) => p.dataset.title === title).length}`;
+  };
+  const applyPending = () => {
+    if (!pending) return;
+    const board = pending; pending = null;
+    const before = Array.from(body.querySelectorAll(".live-page"));
+    const key = pageKey(before, page);
+    body.innerHTML = board.html;
+    shownHtml = board.html;
+    loaded = !board.error;
+    // Carry on from the same page in the new set (pages can come and go as games start and finish).
+    const after = Array.from(body.querySelectorAll(".live-page"));
+    const same = after.findIndex((_, n) => pageKey(after, n) === key);
+    page = same >= 0 ? same : Math.min(page, Math.max(after.length - 1, 0));
+    after.forEach((p, i) => p.classList.toggle("on", i === page));
+  };
+  // Sponsors' pictures are fetched ahead, so a sponsor's slide comes up whole.
+  const preloaded = new Map();
+  const preload = (list) => list.forEach((sponsor) => {
+    const found = String(sponsor.html || "").match(/src="([^"]+)"/g) || [];
+    found.forEach((attr) => {
+      const url = attr.slice(5, -1).replace(/&amp;/g, "&");
+      if (preloaded.has(url)) return;
+      const img = new Image(); img.src = url; preloaded.set(url, img);
+    });
+  });
   const load = async () => {
     try {
       const response = await fetch(opened ? "/board" : "/board?open=1", { cache: "no-store" });
@@ -880,12 +910,16 @@ SCRIPT = """
       if (board.version && board.version !== stage.dataset.version) { location.reload(); return; }
       sponsors = board.sponsors || []; every = board.sponsor_every || 0; sponsorSeconds = board.sponsor_seconds || 10;
       (board.popups || []).forEach(queuePopup);
+      preload(sponsors);
       // PlayCricket unreachable: keep the last scores up and say so.
       if (board.error && loaded) { checked.textContent = `${board.checked} (couldn't reach PlayCricket)`; return; }
-      body.innerHTML = board.html;
-      loaded = !board.error;
       checked.textContent = board.checked;
-      show(page);
+      if (board.html === shownHtml) { pending = null; return; }  // nothing new: leave the screen alone
+      // New scores wait for the next page turn, so a page never changes under people's
+      // eyes just after it came up. The first board, a single page, or a paused
+      // screen take them straight away.
+      pending = board;
+      if (!loaded || paused || body.querySelectorAll(".live-page").length <= 1) { applyPending(); show(page); }
     } catch (error) {
       // the scoreboard itself is restarting: try again next time
     }
@@ -937,9 +971,10 @@ SCRIPT = """
       // Count it (the setup page's Reach section); never in the way if it fails.
       if (sponsor.id) seen(`sponsor:${sponsor.id}`);
       fitText(sponsorBox);
-      sponsorTimer = setTimeout(() => { endSponsor(); show(page + 1); schedule(); }, sponsorSeconds * 1000);
+      sponsorTimer = setTimeout(() => { endSponsor(); applyPending(); show(page + 1); schedule(); }, sponsorSeconds * 1000);
       return;
     }
+    applyPending();
     show(page + 1);
     schedule();
   };
@@ -950,6 +985,7 @@ SCRIPT = """
     } else {
       const wasSponsor = sponsorBox.classList.contains("on");
       endSponsor();
+      applyPending();
       // Back from a sponsor's slide returns to the page it interrupted.
       show(page + (action === "previous" ? (wasSponsor ? 0 : -1) : 1));
     }

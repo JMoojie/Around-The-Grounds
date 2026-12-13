@@ -65,7 +65,8 @@ def board_payload(now=None):
                 "popups": [],
             })
         payload = _cache["payload"]
-    return dict(payload, **_sponsors())
+    # The settings' version as it is now (not as cached), so open pages don't reload over and over.
+    return dict(payload, version=config.version(), **_sponsors())
 
 
 def _sponsors():
